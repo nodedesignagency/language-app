@@ -51,7 +51,8 @@ private struct BoardSticker: View {
             } action: { size in
                 model.updateSize(sticker.id, size)
             }
-            .frame(minWidth: 44, minHeight: 44)
+            // 44 pt on screen, even when the board scale shrinks the sticker.
+            .frame(minWidth: 44 / state.scale, minHeight: 44 / state.scale)
             .contentShape(Rectangle())
             // Wrong drop: a quick no-no shake.
             .keyframeAnimator(initialValue: 0.0, trigger: state.shakeCount) { content, x in

@@ -114,6 +114,9 @@ struct HintBar: View {
     let onContinue: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Fixed room for the pill, so a longer "why" line never shifts the board. Scaled here,
+    /// inside the screen's Dynamic Type cap.
+    @ScaledMetric(relativeTo: .subheadline) private var areaHeight: CGFloat = 76
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -147,6 +150,7 @@ struct HintBar: View {
             }
         }
         .animation(reduceMotion ? Motion.snap : Motion.pill, value: feedback)
+        .frame(height: areaHeight, alignment: .bottom)
     }
 }
 
@@ -185,7 +189,7 @@ private struct HintPill: View {
         case .instructions, .solved:
             "Press, drag and drop the right stickers"
         case .correct(let word, let remaining):
-            remaining > 0 ? "Oui ! \(word) fits. \(remaining) to go." : "Oui ! That's the whole sentence."
+            remaining > 0 ? "Oui ! “\(word)” fits. \(remaining) to go." : "Oui ! That's the whole sentence."
         case .wrong(let reason):
             reason
         }

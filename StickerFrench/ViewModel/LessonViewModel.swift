@@ -1,3 +1,6 @@
+#if canImport(Accessibility)
+import Accessibility
+#endif
 import Observation
 import SwiftUI
 

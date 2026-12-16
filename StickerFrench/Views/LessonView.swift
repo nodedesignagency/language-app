@@ -11,8 +11,6 @@ struct LessonView: View {
     private let onContinue: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Room kept for the hint pill so a longer "why" line never shifts the board.
-    @ScaledMetric(relativeTo: .subheadline) private var hintArea: CGFloat = 76
 
     init(lesson: Lesson, onClose: @escaping () -> Void = {}, onContinue: @escaping () -> Void = {}) {
         self.init(model: LessonViewModel(lesson: lesson), onClose: onClose, onContinue: onContinue)
@@ -58,7 +56,6 @@ struct LessonView: View {
                     onContinue: onContinue
                 )
                 .padding(.horizontal, 16)
-                .frame(height: hintArea, alignment: .bottom)
                 .padding(.bottom, 8)
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
