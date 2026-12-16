@@ -1,0 +1,640 @@
+import Observation
+import SwiftUI
+
+/// Everything one sentence-builder screen needs: which words are placed, what is being
+/// dragged, what the hint pill says, and where things sit on screen.
+///
+/// Geometry lives in the `.lesson` coordinate space. Views report the board, tray, slot and
+/// sticker frames; the model scatters the stickers and hands back one `StickerRenderState`
+/// per sticker. Visual state changes happen inside a single `withAnimation` per event, so a
+/// drag's 1:1 tracking never picks up a spring by accident.
+@MainActor
+@Observable
+final class LessonViewModel {
+
+    // MARK: - Types
+
+    enum Phase: Equatable {
+        case playing
+        case celebrating
+        case solved
+    }
+
+    enum Feedback: Equatable {
+        case instructions
+        case correct(word: String, remaining: Int)
+        case wrong(reason: String)
+        case solved
+    }
+
+    enum TrayMood: Equatable {
+        case idle
+        case hovering
+        case error
+        case solved
+    }
+
+    struct Drag: Equatable {
+        let id: WordSticker.ID
+        var translation: CGSize = .zero
+        /// Degrees, from horizontal drag velocity: the paper swings a little.
+        var tilt: Double = 0
+        var startedAt: Date = .now
+        /// Set by previews; any real touch clears it.
+        var isSynthetic = false
+    }
+
+    struct TrayLift: Equatable {
+        var scale: CGFloat = 1
+        var y: CGFloat = 0
+        static let none = TrayLift()
+        static let hovering = TrayLift(scale: 1.025, y: -4)
+    }
+
+    // MARK: - Tuning
+
+    static let trayScale: CGFloat = 0.8
+    static let liftScale: CGFloat = 1.1
+    static let tapSlop: CGFloat = 10
+    static let tapMaxDuration: TimeInterval = 0.35
+    static let trayHitMargin: CGFloat = 14
+
+    // MARK: - Content
+
+    let lesson: Lesson
+    let stickers: [WordSticker]
+    let fallParams: [WordSticker.ID: FallParams]
+    let playsEntrance: Bool
+
+    // MARK: - Game state
+
+    private(set) var placedIDs: Set<WordSticker.ID> = []
+    private(set) var phase: Phase = .playing
+    private(set) var feedback: Feedback = .instructions
+    /// Bumps on every feedback change, to pop the hint pill.
+    private(set) var feedbackCount = 0
+    private(set) var trayMood: TrayMood = .idle
+
+    // MARK: - Interaction
+
+    private(set) var drag: Drag?
+    private(set) var liftedIDs: Set<WordSticker.ID> = []
+    /// Wrong stickers shaking where they were dropped, before they spring home.
+    private(set) var rejections: [WordSticker.ID: CGSize] = [:]
+    private(set) var shakeCounts: [WordSticker.ID: Int] = [:]
+    /// The last sticker touched stays on top while it travels.
+    private(set) var topID: WordSticker.ID?
+
+    // MARK: - Celebration
+
+    private(set) var fallStart: Date?
+    private(set) var decoysHidden = false
+    private(set) var showParfait = false
+    private(set) var celebrateCount = 0
+
+    // MARK: - Haptic triggers
+
+    private(set) var liftEvents = 0
+    private(set) var successEvents = 0
+    private(set) var errorEvents = 0
+    private(set) var slapEvents = 0
+
+    // MARK: - Geometry (`.lesson` space)
+
+    private(set) var boardFrame: CGRect = .zero
+    private(set) var trayFrame: CGRect = .zero
+    private(set) var slotFramesInTray: [Int: CGRect] = [:]
+    private(set) var stickerSizes: [WordSticker.ID: CGSize] = [:]
+    private(set) var homes: [WordSticker.ID: CGPoint] = [:]
+    private(set) var decorPlacements: [DecorPlacement] = []
+    private(set) var boardScale: CGFloat = 1
+    private(set) var isLaidOut = false
+
+    /// Mirrors the Reduce Motion setting; the view keeps it in sync.
+    var reduceMotion = false
+
+    @ObservationIgnored private var tiltRelaxTask: Task<Void, Never>?
+    @ObservationIgnored private var revealTask: Task<Void, Never>?
+    @ObservationIgnored private var celebrationTask: Task<Void, Never>?
+    @ObservationIgnored private var rejectTasks: [WordSticker.ID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var pendingPreviewDrag: (id: WordSticker.ID, progress: CGFloat)?
+
+    init(lesson: Lesson, playsEntrance: Bool = true) {
+        self.lesson = lesson
+        self.stickers = BoardLayout.makeStickers(for: lesson)
+        self.fallParams = BoardLayout.fallParams(for: stickers, seed: lesson.seed)
+        self.playsEntrance = playsEntrance
+    }
+
+    // MARK: - Derived
+
+    var placedCount: Int { placedIDs.count }
+    var targetCount: Int { lesson.targets.count }
+    var trayLift: TrayLift { trayMood == .hovering ? .hovering : .none }
+
+    func isSlotFilled(_ slot: Int) -> Bool {
+        stickers.contains { $0.slot == slot && placedIDs.contains($0.id) }
+    }
+
+    /// Slot size = the target sticker's natural size at tray scale, plus a little air.
+    func slotSize(for slot: Int) -> CGSize {
+        guard let sticker = stickers.first(where: { $0.slot == slot }),
+              let size = stickerSizes[sticker.id]
+        else { return CGSize(width: 86, height: 46) }
+        return CGSize(width: size.width * Self.trayScale + 8, height: size.height * Self.trayScale + 8)
+    }
+
+    /// VoiceOver value for the tray, e.g. "Je, voudrais, empty, empty".
+    var trayAccessibilityValue: String {
+        lesson.targets.indices.map { slot in
+            isSlotFilled(slot) ? lesson.targets[slot] : "empty"
+        }
+        .joined(separator: ", ")
+    }
+
+    func renderState(at index: Int) -> StickerRenderState {
+        let sticker = stickers[index]
+        let id = sticker.id
+        let isPlaced = placedIDs.contains(id)
+        let isDragging = drag?.id == id
+        let isLifted = liftedIDs.contains(id)
+
+        var center = homes[id] ?? .zero
+        var scale = boardScale
+        var baseTilt = sticker.homeTilt
+        var lift = TrayLift.none
+        if isPlaced, let slot = sticker.slot, let slotPoint = slotCenter(slot) {
+            lift = trayLift
+            center = slotPoint
+            scale = Self.trayScale * lift.scale
+            baseTilt = sticker.slotTilt
+        } else if isLifted {
+            scale = boardScale * Self.liftScale
+            baseTilt = 0
+        }
+
+        let offset: CGSize = if isDragging, let drag { drag.translation } else { rejections[id] ?? .zero }
+
+        let z: Double = if isDragging {
+            1000
+        } else if isLifted {
+            900
+        } else if isPlaced {
+            600 + Double(sticker.slot ?? 0)
+        } else if topID == id {
+            500
+        } else {
+            Double(index)
+        }
+
+        let isVisible = isLaidOut && (sticker.isTarget || !decoysHidden)
+        let canTouch = isVisible && phase == .playing && !isPlaced && rejections[id] == nil
+
+        return StickerRenderState(
+            sticker: sticker,
+            center: center,
+            offset: offset,
+            scale: scale,
+            baseTilt: baseTilt,
+            dragTilt: isDragging ? (drag?.tilt ?? 0) : 0,
+            z: z,
+            isLifted: isLifted,
+            isDragging: isDragging,
+            isVisible: isVisible,
+            isInteractive: canTouch,
+            isAccessible: isVisible && !isPlaced && phase == .playing,
+            shakeCount: shakeCounts[id] ?? 0,
+            wiggleCount: sticker.isTarget ? celebrateCount : 0,
+            wiggleDelay: Double(sticker.slot ?? 0) * 0.07,
+            entranceDelay: Double(index) * 0.03,
+            trayLift: lift,
+            fall: fallParams[id]
+        )
+    }
+
+    // MARK: - Gestures
+
+    func dragChanged(_ id: WordSticker.ID, translation: CGSize, velocity: CGSize) {
+        if let current = drag, current.isSynthetic {
+            pendingPreviewDrag = nil
+            returnHome(current.id)
+        }
+
+        if drag == nil {
+            guard canPickUp(id) else { return }
+            topID = id
+            animate(Motion.lift) {
+                liftedIDs.insert(id)
+                drag = Drag(id: id)
+            }
+            liftEvents += 1
+        }
+
+        // A second finger on another sticker is ignored until the first one lets go.
+        guard var current = drag, current.id == id else { return }
+        current.translation = translation
+        if !reduceMotion {
+            let target = max(-10, min(10, Double(velocity.width) / 110))
+            current.tilt += (target - current.tilt) * 0.5
+        }
+        drag = current
+
+        if !reduceMotion { scheduleTiltRelax() }
+        updateHover()
+    }
+
+    func dragEnded(_ id: WordSticker.ID, translation: CGSize) {
+        guard let current = drag, current.id == id else { return }
+        tiltRelaxTask?.cancel()
+
+        let distance = hypot(translation.width, translation.height)
+        let isTap = distance < Self.tapSlop && Date.now.timeIntervalSince(current.startedAt) < Self.tapMaxDuration
+        let droppedOnTray = homes[id].map { home in
+            isOverTray(CGPoint(x: home.x + translation.width, y: home.y + translation.height))
+        } ?? false
+
+        if isTap || droppedOnTray {
+            submit(id, at: translation)
+        } else {
+            returnHome(id)
+        }
+    }
+
+    /// The system cancelled the touch (an alert, a call…). Put the sticker back, no penalty.
+    func dragCancelled(_ id: WordSticker.ID) {
+        guard let current = drag, current.id == id, !current.isSynthetic else { return }
+        tiltRelaxTask?.cancel()
+        returnHome(id)
+    }
+
+    /// VoiceOver activation (and anything else that isn't a drag): same as dropping on the tray.
+    func activate(_ id: WordSticker.ID) {
+        guard drag == nil, canPickUp(id) else { return }
+        topID = id
+        submit(id, at: .zero)
+    }
+
+    // MARK: - Lesson flow
+
+    func replay() {
+        celebrationTask?.cancel()
+        rejectTasks.values.forEach { $0.cancel() }
+        rejectTasks = [:]
+        tiltRelaxTask?.cancel()
+        pendingPreviewDrag = nil
+
+        // Placed words spring home; fallen decoys fly back up and pop onto the sheet.
+        animate(Motion.returnHome) {
+            placedIDs = []
+            liftedIDs = []
+            rejections = [:]
+            drag = nil
+            topID = nil
+            fallStart = nil
+            decoysHidden = false
+            showParfait = false
+            trayMood = .idle
+            phase = .playing
+        }
+        setFeedback(.instructions)
+    }
+
+    // MARK: - Geometry input
+
+    func updateBoard(_ frame: CGRect) {
+        guard !frame.isClose(to: boardFrame) else { return }
+        boardFrame = frame
+        relayout()
+    }
+
+    func updateTray(_ frame: CGRect) {
+        guard !frame.isClose(to: trayFrame) else { return }
+        trayFrame = frame
+        relayout()
+    }
+
+    func updateSlot(_ slot: Int, frame: CGRect) {
+        guard slotFramesInTray[slot].map({ !$0.isClose(to: frame) }) ?? true else { return }
+        slotFramesInTray[slot] = frame
+        applyPreviewDragIfNeeded()
+    }
+
+    func updateSize(_ id: WordSticker.ID, _ size: CGSize) {
+        guard stickerSizes[id] != size else { return }
+        stickerSizes[id] = size
+        relayout()
+    }
+
+    // MARK: - Private: drop outcomes
+
+    private func canPickUp(_ id: WordSticker.ID) -> Bool {
+        phase == .playing && isLaidOut && !placedIDs.contains(id) && rejections[id] == nil
+    }
+
+    private func submit(_ id: WordSticker.ID, at translation: CGSize) {
+        guard let sticker = stickers.first(where: { $0.id == id }) else { return }
+        if sticker.isTarget {
+            place(sticker)
+        } else {
+            reject(sticker, at: translation)
+        }
+    }
+
+    private func place(_ sticker: WordSticker) {
+        let remaining = targetCount - placedIDs.count - 1
+        animate(Motion.dropIntoSlot) {
+            placedIDs.insert(sticker.id)
+            liftedIDs.remove(sticker.id)
+            if drag?.id == sticker.id { drag = nil }
+            trayMood = remaining == 0 ? .solved : .idle
+        }
+        setFeedback(.correct(word: sticker.text, remaining: remaining))
+        successEvents += 1
+        announce(remaining == 0
+            ? "\(sticker.text). That's the whole sentence!"
+            : "\(sticker.text). Correct, \(remaining) to go.")
+        if remaining == 0 { celebrate() }
+    }
+
+    private func reject(_ sticker: WordSticker, at translation: CGSize) {
+        let id = sticker.id
+        let reason = sticker.reason ?? "Not this one."
+
+        // Stays where it was dropped, still lifted, while it shakes.
+        animate(Motion.lift) {
+            liftedIDs.insert(id)
+            rejections[id] = translation
+            if drag?.id == id { drag = nil }
+        }
+        trayMood = .error
+        if !reduceMotion { shakeCounts[id, default: 0] += 1 }
+        errorEvents += 1
+        setFeedback(.wrong(reason: reason))
+        announce("Not quite. \(reason)")
+
+        rejectTasks[id]?.cancel()
+        rejectTasks[id] = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(self?.reduceMotion == true ? 220 : 420))
+            guard let self, !Task.isCancelled else { return }
+            self.animate(Motion.returnHome) {
+                self.rejections[id] = nil
+                self.liftedIDs.remove(id)
+            }
+            if self.trayMood == .error {
+                self.trayMood = .idle
+                self.updateHover()
+            }
+            self.rejectTasks[id] = nil
+        }
+    }
+
+    private func returnHome(_ id: WordSticker.ID) {
+        animate(Motion.returnHome) {
+            if drag?.id == id { drag = nil }
+            liftedIDs.remove(id)
+            if trayMood == .hovering { trayMood = .idle }
+        }
+    }
+
+    // MARK: - Private: celebration
+
+    private func celebrate() {
+        phase = .celebrating
+        celebrationTask?.cancel()
+        celebrationTask = Task { [weak self] in
+            await self?.runCelebration()
+        }
+    }
+
+    /// Decoys fall off one by one, the sentence wiggles, then "Parfait !" slaps on.
+    private func runCelebration() async {
+        let quick = reduceMotion
+
+        try? await Task.sleep(for: .milliseconds(quick ? 120 : 300))
+        guard !Task.isCancelled else { return }
+        if quick {
+            decoysHidden = true // each sticker fades with its own quick spring
+        } else {
+            fallStart = .now
+        }
+
+        try? await Task.sleep(for: .milliseconds(quick ? 60 : 160))
+        guard !Task.isCancelled else { return }
+        if !quick { celebrateCount += 1 }
+
+        try? await Task.sleep(for: .milliseconds(quick ? 60 : 260))
+        guard !Task.isCancelled else { return }
+        showParfait = true
+        setFeedback(.solved)
+
+        try? await Task.sleep(for: .milliseconds(quick ? 10 : 120))
+        guard !Task.isCancelled else { return }
+        slapEvents += 1
+        announce("Parfait ! \(lesson.solution)")
+
+        try? await Task.sleep(for: .seconds(FallParams.maxDuration))
+        guard !Task.isCancelled else { return }
+        decoysHidden = true
+        phase = .solved
+    }
+
+    // MARK: - Private: hover & tilt
+
+    private func isOverTray(_ point: CGPoint) -> Bool {
+        trayFrame.width > 0 && trayFrame.insetBy(dx: -Self.trayHitMargin, dy: -Self.trayHitMargin).contains(point)
+    }
+
+    /// The tray animates its own mood changes, so this never mixes a spring into the drag.
+    private func updateHover() {
+        guard trayMood != .error, trayMood != .solved else { return }
+        var over = false
+        if let drag, let home = homes[drag.id] {
+            over = isOverTray(CGPoint(x: home.x + drag.translation.width, y: home.y + drag.translation.height))
+        }
+        let mood: TrayMood = over ? .hovering : .idle
+        if mood != trayMood { trayMood = mood }
+    }
+
+    /// Touch-move events stop when the finger stops, so ease the swing back to flat.
+    private func scheduleTiltRelax() {
+        tiltRelaxTask?.cancel()
+        tiltRelaxTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard let self, !Task.isCancelled, self.drag != nil else { return }
+            withAnimation(Motion.settle) {
+                self.drag?.tilt = 0
+            }
+        }
+    }
+
+    // MARK: - Private: layout
+
+    private func slotCenter(_ slot: Int) -> CGPoint? {
+        guard let frame = slotFramesInTray[slot], trayFrame.width > 0 else { return nil }
+        let lift = trayLift
+        let point = CGPoint(x: trayFrame.minX + frame.midX, y: trayFrame.minY + frame.midY)
+        let center = trayFrame.center
+        return CGPoint(
+            x: center.x + (point.x - center.x) * lift.scale,
+            y: center.y + (point.y - center.y) * lift.scale + lift.y
+        )
+    }
+
+    private func relayout() {
+        guard boardFrame.width > 40, boardFrame.height > 40,
+              stickerSizes.count == stickers.count
+        else { return }
+
+        let decor = BoardLayout.decor(board: boardFrame, tray: trayFrame, seed: lesson.seed)
+        let stickerArea = stickers.reduce(CGFloat(0)) { total, sticker in
+            let size = stickerSizes[sticker.id] ?? .zero
+            return total + size.width * size.height
+        }
+        let scale = BoardLayout.fitScale(
+            stickerArea: stickerArea,
+            boardArea: boardFrame.width * boardFrame.height
+        )
+        let items = stickers.map { sticker in
+            let size = stickerSizes[sticker.id] ?? .zero
+            return BoardLayout.Item(
+                id: sticker.id,
+                size: CGSize(width: size.width * scale, height: size.height * scale),
+                tilt: sticker.homeTilt
+            )
+        }
+        let newHomes = BoardLayout.scatter(
+            items,
+            in: boardFrame.insetBy(dx: 4, dy: 2),
+            avoiding: decor.filter(\.isObstacle).map(\.frame),
+            seed: lesson.seed
+        )
+
+        if isLaidOut {
+            // e.g. Dynamic Type changed the header height: glide to the new spots.
+            animate(Motion.returnHome) {
+                homes = newHomes
+                boardScale = scale
+                decorPlacements = decor
+            }
+        } else {
+            homes = newHomes
+            boardScale = scale
+            decorPlacements = decor
+            scheduleReveal()
+        }
+        applyPreviewDragIfNeeded()
+    }
+
+    /// Geometry settles over a couple of layout passes; reveal once it has.
+    private func scheduleReveal() {
+        revealTask?.cancel()
+        revealTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard let self, !Task.isCancelled else { return }
+            self.isLaidOut = true // each sticker pops in with its own staggered spring
+        }
+    }
+
+    // MARK: - Private: helpers
+
+    private func animate(_ animation: Animation, _ changes: () -> Void) {
+        withAnimation(reduceMotion ? Motion.snap : animation, changes)
+    }
+
+    private func setFeedback(_ new: Feedback) {
+        feedback = new
+        feedbackCount += 1
+    }
+
+    private func announce(_ message: String) {
+        AccessibilityNotification.Announcement(message).post()
+    }
+
+    private func applyPreviewDragIfNeeded() {
+        guard let pending = pendingPreviewDrag,
+              let sticker = stickers.first(where: { $0.id == pending.id }),
+              let home = homes[sticker.id],
+              trayFrame.width > 0
+        else { return }
+        let target = sticker.slot.flatMap { slotCenter($0) } ?? trayFrame.center
+        let translation = CGSize(
+            width: (target.x - home.x) * pending.progress,
+            height: (target.y - home.y) * pending.progress
+        )
+        liftedIDs.insert(sticker.id)
+        topID = sticker.id
+        drag = Drag(id: sticker.id, translation: translation, tilt: 7, startedAt: .distantPast, isSynthetic: true)
+        let over = isOverTray(CGPoint(x: home.x + translation.width, y: home.y + translation.height))
+        trayMood = over ? .hovering : .idle
+    }
+}
+
+// MARK: - Render state
+
+/// Everything a board sticker needs to draw itself this frame. Value-only, so SwiftUI can
+/// skip stickers that didn't change while another one is being dragged.
+struct StickerRenderState: Identifiable, Equatable {
+    let sticker: WordSticker
+    var id: WordSticker.ID { sticker.id }
+
+    var center: CGPoint
+    var offset: CGSize
+    var scale: CGFloat
+    /// Resting or slot tilt, degrees. Zero while lifted.
+    var baseTilt: Double
+    /// Velocity swing while dragging, degrees.
+    var dragTilt: Double
+    var z: Double
+    var isLifted: Bool
+    var isDragging: Bool
+    var isVisible: Bool
+    var isInteractive: Bool
+    var isAccessible: Bool
+    var shakeCount: Int
+    var wiggleCount: Int
+    var wiggleDelay: Double
+    var entranceDelay: Double
+    var trayLift: LessonViewModel.TrayLift
+    var fall: FallParams?
+}
+
+// MARK: - Preview states
+
+#if DEBUG
+extension LessonViewModel {
+    /// A board with some words already placed and, optionally, one frozen mid-drag
+    /// `progress` of the way from its home to its slot.
+    static func preview(
+        _ lesson: Lesson = .coffee,
+        placing words: [String] = [],
+        dragging word: String? = nil,
+        progress: CGFloat = 0.88
+    ) -> LessonViewModel {
+        let model = LessonViewModel(lesson: lesson, playsEntrance: false)
+        for word in words {
+            if let sticker = model.stickers.first(where: { $0.text == word && $0.isTarget }) {
+                model.placedIDs.insert(sticker.id)
+            }
+        }
+        if let last = words.last {
+            model.feedback = .correct(word: last, remaining: model.targetCount - model.placedIDs.count)
+        }
+        if let word, let sticker = model.stickers.first(where: { $0.text == word }) {
+            model.pendingPreviewDrag = (sticker.id, progress)
+        }
+        return model
+    }
+
+    /// The finished sentence, decoys gone, "Parfait !" on screen.
+    static func previewSolved(_ lesson: Lesson = .coffee) -> LessonViewModel {
+        let model = LessonViewModel(lesson: lesson, playsEntrance: false)
+        model.placedIDs = Set(model.stickers.filter(\.isTarget).map(\.id))
+        model.phase = .solved
+        model.decoysHidden = true
+        model.showParfait = true
+        model.feedback = .solved
+        model.trayMood = .solved
+        return model
+    }
+}
+#endif
