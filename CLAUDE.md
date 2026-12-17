@@ -37,9 +37,11 @@
 - **Tray:** the sentence is built word after word. Words still to come are identical
   placeholders that never hint at which word goes where.
 - **Motion:** springs for UI. The board is a physics pile: stickers rain down and pile up at the
-  bottom like the owner's reference video (`PhysicsWorld`). Physics is only the falling
-  animation (the drop and Replay). Once landed the pile is frozen and drag and drop is springs:
-  that's how the owner wants it. Respect Reduce Motion.
+  bottom like the owner's reference video (`PhysicsWorld`). The owner wants the pile live: take a
+  sticker out and what rested on it falls into the gap; let one go off the tray (or a wrong one
+  after its shake) and it falls back onto the pile from there. The drag itself stays the finger
+  and springs, and must never be slowed or cut off by the pile: only the rain (`isRaining`)
+  locks pickups, and a settling pile stays touchable. Respect Reduce Motion (the pile snaps).
 - **Drop = one decision, one spring.** Letting go is decided once, by whichever of `dragEnded`
   and `touchEnded` (the touch state reset) comes first; late events from the same touch are
   ignored. Never send a sticker home from the reset alone: on the owner's simulator it arrives

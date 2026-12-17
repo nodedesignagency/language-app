@@ -9,9 +9,10 @@ import SwiftUI
 ///
 /// The board is a pile. Words and decorations rain down from above the screen when the lesson
 /// opens, then land, tumble and settle at the bottom in a small physics world (`PhysicsWorld`).
-/// The physics is only the falling animation: once the pile has settled it stays put, and
-/// drag and drop is plain springs. A sticker lifts out of the pile, follows the finger, and
-/// springs back to its spot if it isn't dropped into the tray.
+/// Lift a sticker and it leaves the world, so whatever rested on it falls into the gap. The
+/// drag itself is the finger and springs: the sticker follows the finger and glides into the
+/// tray. Let go anywhere else and it drops back onto the pile from there; a wrong word shakes,
+/// then hops off the tray and lands back on the pile.
 ///
 /// Geometry lives in the `.lesson` coordinate space. Views report the board, tray and sticker
 /// frames; the model builds the world, lays out the tray's sentence, and hands back one render
@@ -66,6 +67,9 @@ final class LessonViewModel {
         var pulled: CGFloat = 0
         /// Where the finger came down (`.lesson` space). Tells this touch apart from the next.
         var startLocation: CGPoint?
+        /// The finger's latest speed, points per second: a sticker let go off the tray carries
+        /// some of it as it drops back onto the pile.
+        var velocity: CGSize = .zero
     }
 
     struct TrayLift: Equatable {
@@ -139,11 +143,15 @@ final class LessonViewModel {
 
     // MARK: - Board
 
-    /// True while the pile is falling (the drop, and Replay): the board's clock ticks and steps
-    /// the world. Stickers can be picked up once it's false.
+    /// True while anything in the pile moves (the drop, Replay, filling a gap, a sticker landing
+    /// back on it): the board's clock ticks and steps the world.
     private(set) var isSimulating = false
-    /// Where every piece on the board is. Updated every frame while the pile falls; once it has
-    /// settled these are the stickers' spots, and nothing moves them until Replay.
+    /// True while the pieces rain down (the entrance, and Replay). Nothing can be picked up until
+    /// they've landed. A pile that's only settling (into a gap, or under a sticker dropped back on
+    /// it) stays touchable, so the next word can be grabbed straight away.
+    private(set) var isRaining = false
+    /// Where every piece in the pile is. Updated every frame while the pile moves. A sticker in
+    /// the finger, shaking on the tray or placed isn't in the pile.
     private(set) var poses: [String: Pose] = [:]
     /// The board clock's latest frame, for the pile falling away at the end.
     private(set) var clock = Date.now
@@ -275,14 +283,17 @@ final class LessonViewModel {
 
     // MARK: - Frames
 
-    /// One display frame of the board's clock, which ticks only while the pile falls or falls
+    /// One display frame of the board's clock, which ticks only while the pile moves or falls
     /// away. Steps the pile and publishes where everything is; stops once it has settled.
     func tick(_ date: Date) {
         clock = date
         guard isSimulating else { return }
         world.advance(toClock: date.timeIntervalSinceReferenceDate)
         poses = worldPoses
-        if world.isAsleep { isSimulating = false }
+        if world.isAsleep {
+            isSimulating = false
+            isRaining = false
+        }
     }
 
     func renderState(at index: Int) -> StickerRenderState {
@@ -341,9 +352,10 @@ final class LessonViewModel {
         }
 
         let isVisible = isLaidOut && isOnScreen && (sticker.isTarget || !decoysHidden)
-        // Touchable once the pile has landed; a sticker in the finger stays touchable.
+        // Touchable once the rain has landed, even while the pile settles; a sticker in the
+        // finger stays touchable.
         let canTouch = isVisible && phase == .playing && !isPlaced && rejections[id] == nil
-            && (isDragging || (isInPile && !isSimulating))
+            && (isDragging || (isInPile && !isRaining))
         let isLive = isInPile && isSimulating && !reduceMotion
 
         return StickerRenderState(
@@ -423,7 +435,7 @@ final class LessonViewModel {
     func dragChanged(_ id: WordSticker.ID, translation: CGSize, velocity: CGSize, startLocation: CGPoint? = nil) {
         if let current = drag, current.isSynthetic {
             pendingPreviewDrag = nil
-            returnHome(current.id)
+            dropOnPile(current.id, from: current.hold.center, degrees: current.tilt, velocity: .zero, spin: 0)
         }
 
         if drag == nil {
@@ -440,6 +452,7 @@ final class LessonViewModel {
             animate(Motion.lift) {
                 liftedIDs.insert(id)
                 drag = Drag(id: id, hold: Hold(origin: origin), startLocation: startLocation)
+                takeOutOfPile(id)
             }
             liftEvents += 1
         }
@@ -447,6 +460,7 @@ final class LessonViewModel {
         // A second finger on another sticker is ignored until the first one lets go.
         guard var current = drag, current.id == id else { return }
         current.hold.translation = translation
+        current.velocity = velocity
         current.pulled = max(current.pulled, hypot(translation.width, translation.height))
         if !reduceMotion {
             let target = max(-10, min(10, Double(velocity.width) / 110))
@@ -458,23 +472,23 @@ final class LessonViewModel {
         updateHover()
     }
 
-    /// The gesture ended, with the finger's last position.
+    /// The gesture ended, with the finger's last position and speed.
     func dragEnded(_ id: WordSticker.ID, translation: CGSize, velocity: CGSize = .zero) {
-        letGo(id, translation: translation)
+        letGo(id, translation: translation, velocity: velocity)
     }
 
     /// The touch is over: the finger lifted, or the system cancelled it (an alert, a call…).
     /// Comes from the gesture's touch state resetting, which SwiftUI can report before
     /// `dragEnded`, or instead of it when the touch is cancelled.
     func touchEnded(_ id: WordSticker.ID) {
-        letGo(id, translation: nil)
+        letGo(id, translation: nil, velocity: nil)
     }
 
     /// The finger let go: drop the sticker where it is, once. Whichever of `dragEnded` and
     /// `touchEnded` comes first decides; the other, and any late move from the same touch, is
     /// ignored. (When the touch reset sent the sticker home and the gesture's end then dropped
     /// it in the tray, it dipped toward the pile and swung back up into its slot.)
-    private func letGo(_ id: WordSticker.ID, translation: CGSize?) {
+    private func letGo(_ id: WordSticker.ID, translation: CGSize?, velocity: CGSize?) {
         guard let current = drag, current.id == id, !current.isSynthetic else { return }
         tiltRelaxTask?.cancel()
         if let start = current.startLocation { releasedTouch = (id, start, .now) }
@@ -487,7 +501,17 @@ final class LessonViewModel {
         if isTap || isOverTray(hold.center) {
             submit(id, hold: hold)
         } else {
-            returnHome(id)
+            // Dropped on the board: it falls back onto the pile from here, with a little of the
+            // finger's speed.
+            let speed = velocity ?? current.velocity
+            let vx = Double(speed.width) * 0.5, vy = Double(speed.height) * 0.5
+            dropOnPile(
+                id,
+                from: hold.center,
+                degrees: current.tilt,
+                velocity: Vec2(min(900, max(-900, vx)), min(1100, max(-650, vy))),
+                spin: min(3, max(-3, vx / 450))
+            )
         }
     }
 
@@ -495,6 +519,7 @@ final class LessonViewModel {
     func activate(_ id: WordSticker.ID) {
         guard drag == nil, canPickUp(id), let origin = poses[id] else { return }
         topID = id
+        takeOutOfPile(id)
         submit(id, hold: Hold(origin: origin))
     }
 
@@ -529,6 +554,7 @@ final class LessonViewModel {
         // they fall from the tray rather than blinking out for a frame.
         poses = worldPoses
 
+        isRaining = true
         animate(Motion.returnHome) {
             placedIDs = []
             liftedIDs = []
@@ -571,23 +597,52 @@ final class LessonViewModel {
 
     // MARK: - Private: picking up and letting go
 
-    /// Once the pile has landed, any sticker in it can be picked up. The pile doesn't move.
+    /// Once the rain has landed, any sticker in the pile can be picked up, settling or not.
     private func canPickUp(_ id: WordSticker.ID) -> Bool {
-        phase == .playing && isLaidOut && !isSimulating && !placedIDs.contains(id)
+        phase == .playing && isLaidOut && !isRaining && !placedIDs.contains(id)
             && rejections[id] == nil && poses[id] != nil
     }
 
-    /// Let go anywhere but the tray: the sticker springs back to its spot in the pile.
-    private func returnHome(_ id: WordSticker.ID) {
+    /// A sticker leaves the pile (a finger lifted it): whatever rested on it falls into the gap.
+    /// The finger owns it now; the pile settles around it without touching the drag.
+    private func takeOutOfPile(_ id: WordSticker.ID) {
+        guard world.remove(id) != nil else { return }
+        resolveWorld()
+    }
+
+    /// A sticker goes back onto the pile from `center` (`.lesson` space): it joins the world
+    /// there, on top, and falls. Its lift, peel and shadow smooth flat while it drops.
+    private func dropOnPile(_ id: WordSticker.ID, from center: CGPoint, degrees: Double, velocity: Vec2, spin: Double) {
+        var body = makeBody(id, center: center, degrees: degrees)
+        // Start inside the walls and above the floor, so it never pops in through one.
+        let bounds = physicsBounds
+        let half = body.halfExtent
+        let minX = Double(bounds.minX) + half.x + 1, maxX = Double(bounds.maxX) - half.x - 1
+        body.position = Vec2(
+            minX < maxX ? min(maxX, max(minX, body.position.x)) : Double(bounds.midX),
+            min(Double(bounds.maxY) - half.y - 1, body.position.y)
+        )
+        body.velocity = velocity
+        body.angularVelocity = spin
+        world.add(body)
+        dropOrder[id] = nextZ
+        nextZ += 1
+
+        // One update: the pile takes over its position (frame by frame, never a spring) while
+        // the lift, peel and shadow settle on the spring.
         animate(Motion.returnHome) {
+            // In the pile from this frame on, exactly where it was let go.
+            poses = worldPoses
             if drag?.id == id { drag = nil }
+            rejections[id] = nil
             liftedIDs.remove(id)
             if trayMood == .hovering { trayMood = .idle }
+            resolveWorld()
         }
     }
 
-    /// After the pile changes (Replay, or the screen's layout): let it fall. Under Reduce Motion,
-    /// work out where it comes to rest and snap there instead.
+    /// After the pile changes (a sticker out or back, Replay, the screen's layout): let it fall.
+    /// Under Reduce Motion, work out where it comes to rest and snap there instead.
     private func resolveWorld() {
         if reduceMotion {
             world.settle()
@@ -595,6 +650,7 @@ final class LessonViewModel {
                 poses = worldPoses
             }
             isSimulating = false
+            isRaining = false
         } else {
             world.wake()
             isSimulating = true
@@ -626,7 +682,7 @@ final class LessonViewModel {
 
     private func place(_ sticker: WordSticker) {
         let remaining = targetCount - placedIDs.count - 1
-        // It lives in the tray now. The pile keeps its gap until Replay.
+        // It lives in the tray now. (It left the pile when it was picked up.)
         world.remove(sticker.id)
         // One transaction for the whole landing: the word, the sentence making room and the
         // tray settling all move on the same spring.
@@ -648,7 +704,7 @@ final class LessonViewModel {
     private func reject(_ sticker: WordSticker, hold: Hold, reason: String) {
         let id = sticker.id
 
-        // Stays where it was dropped, still lifted, while it shakes, then springs home.
+        // Stays where it was dropped, still lifted, while it shakes, then hops off onto the pile.
         animate(Motion.lift) {
             liftedIDs.insert(id)
             rejections[id] = hold
@@ -663,12 +719,11 @@ final class LessonViewModel {
         rejectTasks[id]?.cancel()
         rejectTasks[id] = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(self?.reduceMotion == true ? 220 : 420))
-            guard let self, !Task.isCancelled, self.rejections[id] != nil else { return }
-            // Back to its spot in the pile.
-            self.animate(Motion.returnHome) {
-                self.rejections[id] = nil
-                self.liftedIDs.remove(id)
-            }
+            guard let self, !Task.isCancelled, let hold = self.rejections[id] else { return }
+            // Flicked off the tray, it tumbles back onto the pile.
+            let velocity = Vec2(self.toss.double(in: 30...90) * self.toss.sign(), -self.toss.double(in: 180...260))
+            let spin = self.toss.double(in: 0.6...1.6) * self.toss.sign()
+            self.dropOnPile(id, from: hold.center, degrees: 0, velocity: velocity, spin: spin)
             if self.trayMood == .error {
                 self.trayMood = .idle
                 self.updateHover()
@@ -722,7 +777,15 @@ final class LessonViewModel {
 
     /// Everything left on the board hops and falls off the bottom of the screen.
     private func breakUpPile() {
-        let origins = poses
+        var origins = poses
+        // A wrong word still shaking on the tray falls away with the rest.
+        for (id, hold) in rejections {
+            origins[id] = Pose(center: hold.center, angle: 0)
+            rejectTasks[id]?.cancel()
+        }
+        rejectTasks = [:]
+        rejections = [:]
+        liftedIDs = []
         world.removeAllPieces()
         isSimulating = false
         poses = [:]
@@ -927,11 +990,13 @@ final class LessonViewModel {
         if playsEntrance && !reduceMotion {
             poses = [:]
             isSimulating = true
+            isRaining = true
         } else {
             // Previews and Reduce Motion: the pile is simply there (fading in, for Reduce Motion).
             world.settle()
             poses = worldPoses
             isSimulating = false
+            isRaining = false
         }
         isLaidOut = true
         applyPreviewDragIfNeeded()
