@@ -121,9 +121,7 @@ every style appears equally often. Every sticker is a single line.
 ## Look
 
 - **Page:** warm greige paper with no pattern.
-- **Type:** New York (serif) for the sentence to translate, lowercase SF Mono for small labels
-  and buttons, SF Pro Rounded for stickers and hints. One line in `Typography.swift` switches
-  back to rounded everywhere.
+- **Type:** SF Pro Rounded everywhere.
 - **Accent:** one periwinkle color.
 - **Stickers:** every word is a puffy sticker drawn in one `Canvas`, with pastel letters and a
   saturated outline of the same hue. Around them sit a little depth, a thin white rim that shades

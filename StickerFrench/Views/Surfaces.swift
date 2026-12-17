@@ -13,19 +13,19 @@ struct SoftCard<S: Shape>: View {
         shape
             .fill(
                 LinearGradient(
-                    colors: [Palette.surface, tint.opacity(0.07 + 0.08 * emphasis)],
-                    startPoint: .top,
+                    colors: [Palette.surface, tint.opacity(0.03 + 0.07 * emphasis)],
+                    startPoint: .center,
                     endPoint: .bottom
                 )
-                .shadow(.inner(color: .white, radius: 5, x: 0, y: 3))
-                .shadow(.inner(color: tint.opacity(0.10 + 0.08 * emphasis), radius: 12, x: 0, y: -6))
+                .shadow(.inner(color: .white, radius: 4, x: 0, y: 2))
+                .shadow(.inner(color: tint.opacity(0.04 + 0.08 * emphasis), radius: 10, x: 0, y: -4))
             )
             .overlay {
                 // A stroke twice as wide, clipped to the shape: the inner half is the border.
                 shape
                     .stroke(
                         LinearGradient(
-                            colors: [tint.opacity(0.10 + 0.25 * emphasis), tint.opacity(0.42 + 0.4 * emphasis)],
+                            colors: [tint.opacity(0.06 + 0.25 * emphasis), tint.opacity(0.26 + 0.5 * emphasis)],
                             startPoint: .top,
                             endPoint: .bottom
                         ),

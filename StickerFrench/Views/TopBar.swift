@@ -12,7 +12,7 @@ struct TopBar: View {
         HStack(spacing: 14) {
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(Palette.inkSoft)
                     .frame(width: 38, height: 38)
                     .background(Circle().fill(Palette.control))
@@ -29,7 +29,7 @@ struct TopBar: View {
                 .accessibilityValue("\(placed) of \(total) words placed")
 
             Text("\(placed)/\(total)")
-                .font(.label(.footnote))
+                .font(.rounded(.footnote, weight: .semibold))
                 .monospacedDigit()
                 .contentTransition(.numericText(value: Double(placed)))
                 .foregroundStyle(Palette.ink)
@@ -63,21 +63,19 @@ private struct SegmentedProgress: View {
     }
 }
 
-/// A small lowercase label, then the sentence to translate in New York, centered, like the
-/// first line of a page.
+/// A small label, then the sentence to translate, big and centered.
 struct PromptHeader: View {
     let instruction: String
     let prompt: String
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(instruction.lowercased())
-                .font(.label(.footnote))
-                .tracking(0.3)
+            Text(instruction)
+                .font(.rounded(.subheadline, weight: .semibold))
                 .foregroundStyle(Palette.inkSoft)
 
             Text(prompt)
-                .font(.display(.title))
+                .font(.rounded(.title, weight: .bold))
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
@@ -189,7 +187,7 @@ private struct SpeechBubble: View {
     var body: some View {
         HStack(alignment: .center, spacing: 9) {
             Image(systemName: icon)
-                .font(.system(.subheadline, weight: .semibold))
+                .font(.rounded(.subheadline, weight: .semibold))
                 .accessibilityHidden(true)
             Text(message)
                 .font(.rounded(.subheadline, weight: .medium))
@@ -253,15 +251,14 @@ private struct SpeechBubble: View {
     }
 }
 
-/// Lowercase mono pill buttons. Primary: periwinkle with an ink outline. Secondary: quiet fill.
+/// Pill buttons. Primary: periwinkle with an ink outline. Secondary: quiet fill.
 struct PillButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary }
     var kind: Kind
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.label(.subheadline, weight: .semibold))
-            .textCase(.lowercase)
+            .font(.rounded(.headline, weight: .semibold))
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 20)
             .frame(minHeight: 52)

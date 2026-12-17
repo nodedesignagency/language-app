@@ -56,10 +56,10 @@ struct ParfaitCollage: View {
     private var answerCard: some View {
         VStack(spacing: 6) {
             Text(solution)
-                .font(.display(.title3))
+                .font(.rounded(.title3, weight: .bold))
                 .foregroundStyle(Palette.ink)
-            Text(prompt.lowercased())
-                .font(.label(.caption))
+            Text(prompt)
+                .font(.rounded(.footnote, weight: .medium))
                 .foregroundStyle(Palette.inkSoft)
         }
         .multilineTextAlignment(.center)
