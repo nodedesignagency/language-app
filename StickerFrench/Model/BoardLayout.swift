@@ -73,6 +73,40 @@ enum BoardLayout {
         return params
     }
 
+    /// The entrance drop. Every piece appears above the screen and falls straight down onto
+    /// its spot, bottom ones first, so a falling sticker never passes over one that has already
+    /// landed. They come in loose waves like the reference: sometimes two together, then a beat.
+    ///
+    /// `spots` are each piece's id, its center on the board, and how tall it is on screen.
+    /// Pieces appear centered `top` points into the lesson space (negative: above it).
+    static func dropIns(
+        _ spots: [(id: String, center: CGPoint, height: CGFloat)],
+        appearingAt top: CGFloat,
+        seed: UInt64,
+        startDelay: Double = 0
+    ) -> [String: DropIn] {
+        var rng = SeededGenerator(seed: seed ^ 0xD20F_5EED)
+        let order = spots.sorted { a, b in
+            a.center.y == b.center.y ? a.id < b.id : a.center.y > b.center.y
+        }
+
+        var drops: [String: DropIn] = [:]
+        var t = startDelay
+        for (index, spot) in order.enumerated() {
+            if index > 0 {
+                t += rng.unit() < 0.35 ? 0.025 : rng.double(in: 0.05...0.08)
+            }
+            let start = Double(top - spot.height / 2)
+            drops[spot.id] = DropIn(
+                delay: t,
+                height: Double(spot.center.y) - start,
+                wobble: rng.double(in: 6...15) * rng.sign(),
+                spin: rng.double(in: 10...30) * rng.sign()
+            )
+        }
+        return drops
+    }
+
     // MARK: Decoration
 
     /// Four die-cut decoration stickers near the board's edges: the lesson's own icon, a star,

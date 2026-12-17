@@ -2,7 +2,8 @@
 
 A SwiftUI screen for a language-learning app. You read a sentence in English and build it in
 French by peeling the right word stickers off a scrapbook sheet and dropping them into a tray.
-Decoys bounce back with a one-line explanation of why they're wrong.
+The stickers drop onto the sheet from above the screen when it opens. Decoys bounce back with
+a one-line explanation of why they're wrong.
 
 SwiftUI, iOS 17+, no third-party dependencies.
 
@@ -36,6 +37,7 @@ current one.
 
 | Action | What happens |
 | --- | --- |
+| Open | Stickers and decorations drop in from above the screen one after another, lowest spots first, fall under gravity and land on their spots with a small hop while their tilt settles. They can be picked up once they're still |
 | Press | The sticker lifts: scales to 1.1, straightens to 0°, the shadow deepens, light haptic |
 | Drag | Follows the finger 1:1 and swings a few degrees with horizontal velocity |
 | Over the tray | The tray glows blue and lifts; placed stickers ride along |
@@ -44,6 +46,7 @@ current one.
 | Drop elsewhere | Springs home, no penalty |
 | Tap | Same as dropping on the tray (also the VoiceOver path) |
 | Win | Decoys fall off one by one under gravity, the sentence wiggles, "Parfait !" slaps on, and the hint turns into Replay and Continue |
+| Replay | Placed words spring home and the decoys drop back in from above |
 
 ## Structure
 
@@ -52,18 +55,18 @@ StickerFrench/
   App/StickerFrenchApp.swift       App entry and demo lesson flow
   Model/
     Lesson.swift                   Lesson struct and sample lessons (data only)
-    WordSticker.swift              Sticker, style enum, fall physics, line splitting
-    BoardLayout.swift              Seeded styles, tilts, scatter layout and decor placement
+    WordSticker.swift              Sticker, style enum, the drop-in and the fall, line splitting
+    BoardLayout.swift              Seeded styles, tilts, scatter layout, drop order, decor placement
     Decor.swift                    Non-interactive decoration kinds
     SeededGenerator.swift          SplitMix64, so every board is reproducible
   ViewModel/LessonViewModel.swift  Placed state, drag state, feedback and the win sequence
   Views/
     LessonView.swift               The screen
     StickerView.swift              Puffy sticker recipe: words, symbols, blob characters
-    StickerLayer.swift             Positions, gestures, shake, wiggle and the gravity fall
+    StickerLayer.swift             Positions, gestures, shake, wiggle, the drop-in and the gravity fall
     TrayView.swift                 Tray card, dashed slots, flow layout
-    TopBar.swift                   Close, progress, counter, prompt header + mascot, hint pill, buttons
-    DecorLayer.swift               Decoration stickers, grid-paper background
+    TopBar.swift                   Close, progress, counter, prompt header, hint line, buttons
+    DecorLayer.swift               Decoration stickers (they drop in too), paper background
     ParfaitSticker.swift           The win collage
     Shapes.swift                   Sparkle, blob, heart
   Support/                         SF Pro Rounded helpers, palette, spring constants
@@ -95,8 +98,14 @@ every style appears equally often. Every sticker is a single line.
   positions in one `.lesson` coordinate space, so each move is one continuous spring. Slots
   report their frames from inside the tray's lift transform, and the model applies the same
   lift to placed stickers, so they move with the tray.
-- **Springs only.** All constants are in `Support/Motion.swift`. The decoy fall is real
-  ballistics (a small hop, then gravity, driven by `TimelineView`) rather than a tween.
+- **Springs, plus gravity for falls.** UI springs are in `Support/Motion.swift`. Things that
+  fall are real ballistics driven by `TimelineView` rather than tweens: the entrance drop
+  (`DropIn`, gravity and entry speed measured off a reference video, then a small hop and a
+  damped-spring tilt settle) and the decoys falling off at the end (`FallParams`).
+- **The drop.** Each sticker falls straight down onto its own spot in the scatter, so the
+  board ends up exactly as laid out. Lowest spots drop first, so a falling sticker never
+  crosses one that has landed, and later stickers stack on top. They arrive in loose waves:
+  sometimes two together, then a beat. The whole entrance takes under two seconds.
 - **A tray that gives nothing away.** The sentence is built word after word. Each word still to
   come is a dotted sticker spot, like a sticker album, all the same size, so you can't match
   words by shape. The next spot gently breathes in cobalt. A placed word takes its own width
@@ -111,7 +120,7 @@ every style appears equally often. Every sticker is a single line.
 - **Performance.** `StickerView` is `Equatable` and value-only, so stickers that aren't moving
   skip body updates during a drag. The only blurs are a few shadows; the win text's die-cut
   outline is flattened with `drawingGroup()`.
-- **Reduce Motion.** No fall, shake, wiggle or velocity tilt. Moves become quick,
+- **Reduce Motion.** No drop, fall, shake, wiggle or velocity tilt. Moves become quick,
   critically damped snaps and the win state fades in.
 - **Accessibility.** Each word is a button whose activation drops it on the tray. VoiceOver
   announces correct and wrong drops, and the solution. The tray reports its contents. UI text
@@ -130,4 +139,6 @@ every style appears equally often. Every sticker is a single line.
 - **Surfaces:** cards and the tray share one `SoftCard`, with a warm-white-to-tint fill, a white
   inner highlight on top, a hairline border that deepens toward the bottom, and layered shadows.
 - **Tray:** each word still to come is a dotted underline.
-- **Mascot:** a blob beside the hint reacts to each answer, as if it's speaking the feedback.
+- **Hint:** one quiet centered line under the board, a hand icon and "Press, drag and drop the
+  right stickers", in the style of the mood app's "Swipe to select mood". Answers swap in with a
+  small rise, tinted green or red, and the line steps back while you hold a sticker.

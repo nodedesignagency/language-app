@@ -47,6 +47,9 @@ struct DecorPlacement: Identifiable, Hashable, Sendable {
     /// Word stickers are laid out around obstacles instead of on top of them.
     let isObstacle: Bool
 
+    /// Its key in the entrance drop, next to the word stickers' ids.
+    var dropID: String { "decor\(id)" }
+
     var frame: CGRect {
         CGRect(
             x: center.x - kind.size.width / 2,

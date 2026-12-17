@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Every motion on the screen is a spring. Short responses and a little bounce keep it
-/// snappy and toy-like rather than floaty.
+/// Every UI motion on the screen is a spring. Short responses and a little bounce keep it
+/// snappy and toy-like rather than floaty. Things that fall (the entrance drop, decoys falling
+/// off at the end) use gravity instead: see `DropIn` and `FallParams`.
 enum Motion {
     /// Sticker peels off the sheet on touch-down.
     static let lift = Animation.spring(response: 0.22, dampingFraction: 0.62)
@@ -19,7 +20,7 @@ enum Motion {
     static let progress = Animation.spring(response: 0.4, dampingFraction: 0.6)
     /// "Parfait !" slapping onto the screen.
     static let slap = Animation.spring(response: 0.42, dampingFraction: 0.5)
-    /// Stickers popping onto the sheet when the board appears.
+    /// Stickers popping onto the sheet when the board appears without the drop (Reduce Motion).
     static let entrance = Animation.spring(response: 0.34, dampingFraction: 0.6)
     /// Reduce Motion: a quick, critically damped snap. No overshoot, no travel.
     static let snap = Animation.spring(response: 0.2, dampingFraction: 1)

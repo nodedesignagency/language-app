@@ -64,3 +64,81 @@ struct FallParams: Equatable, Sendable {
         return (vx * t, vy * t + 0.5 * Self.gravity * t * t, spin * t)
     }
 }
+
+/// The entrance: a sticker drops in from above the screen, straight down onto its spot on the
+/// board. Measured off the reference drop: it's already falling fast when it appears, gravity
+/// takes it the rest of the way, and it lands with a small hop while its tilt springs back to
+/// rest.
+struct DropIn: Equatable, Sendable {
+    /// Seconds after the drop starts before this sticker appears (the stagger).
+    var delay: Double
+    /// Points it falls, from where it appears above the screen down to its spot.
+    var height: Double
+    /// Degrees it's turned away from its resting tilt when it lands.
+    var wobble: Double
+    /// Degrees per second it turns while falling.
+    var spin: Double
+
+    /// Points per second squared. The reference drop measures about 1,400.
+    static let gravity: Double = 1500
+    /// It's already moving this fast when it appears, so it enters quickly instead of drifting in.
+    static let entrySpeed: Double = 620
+    /// Seconds from touchdown until it's still.
+    static let landing: Double = 0.5
+
+    var fallDuration: Double {
+        let v = Self.entrySpeed, g = Self.gravity
+        return (-v + (v * v + 2 * g * max(0, height)).squareRoot()) / g
+    }
+
+    var impactSpeed: Double { Self.entrySpeed + Self.gravity * fallDuration }
+
+    /// Seconds after the drop starts when this sticker is at rest on its spot.
+    var end: Double { delay + fallDuration + Self.landing }
+
+    /// Where it is relative to its spot, `time` seconds after the drop started.
+    func pose(at time: Double) -> DropPose {
+        let t = time - delay
+        guard t >= 0 else { return DropPose(isHidden: true, isResting: false) }
+
+        let fall = fallDuration
+        if t < fall {
+            let fallen = Self.entrySpeed * t + 0.5 * Self.gravity * t * t
+            return DropPose(dy: fallen - height, angle: wobble + spin * (t - fall), isResting: false)
+        }
+
+        let u = t - fall
+        guard u < Self.landing else { return DropPose() }
+
+        // A small hop off the paper, then a smaller one.
+        let hop = min(9, 2 + impactSpeed * 0.005)
+        var dy = 0.0
+        if u < 0.15 {
+            let p = u / 0.15
+            dy = -hop * 4 * p * (1 - p)
+        } else if u < 0.24 {
+            let p = (u - 0.15) / 0.09
+            dy = -hop * 0.25 * 4 * p * (1 - p)
+        }
+
+        // The tilt springs back to rest with a little overshoot.
+        let omega = 2 * Double.pi / 0.34
+        let zeta = 0.42
+        let damped = omega * (1 - zeta * zeta).squareRoot()
+        let decay = exp(-zeta * omega * u)
+        let angle = wobble * decay * (cos(damped * u) + zeta * omega / damped * sin(damped * u))
+        return DropPose(dy: dy, angle: angle, isResting: false)
+    }
+}
+
+/// A dropping sticker's offset from its spot at one moment.
+struct DropPose: Equatable, Sendable {
+    /// Points, negative is above the spot.
+    var dy: Double = 0
+    /// Degrees added to its resting tilt.
+    var angle: Double = 0
+    /// Not dropped in yet: waiting above the screen.
+    var isHidden = false
+    /// Landed and still: it can be picked up.
+    var isResting = true
+}

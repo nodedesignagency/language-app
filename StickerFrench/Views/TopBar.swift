@@ -87,131 +87,76 @@ struct PromptHeader: View {
     }
 }
 
-/// A little blob who reacts: content while you think, happy on a right word, "oops" on a
-/// wrong one, heart eyes when the sentence is done.
-struct Mascot: View {
-    let mood: BlobMood
-    let bump: Int
-    var size = CGSize(width: 52, height: 48)
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        BlobSticker(mood: mood, tint: .sunny)
-            .frame(width: size.width, height: size.height)
-            .keyframeAnimator(initialValue: Bounce(), trigger: reduceMotion ? 0 : bump) { content, bounce in
-                content
-                    .scaleEffect(bounce.scale, anchor: .bottom)
-                    .rotationEffect(.degrees(bounce.angle), anchor: .bottom)
-            } keyframes: { _ in
-                KeyframeTrack(\.scale) {
-                    SpringKeyframe(1.14, duration: 0.12, spring: .snappy)
-                    SpringKeyframe(1, duration: 0.4, spring: .bouncy)
-                }
-                KeyframeTrack(\.angle) {
-                    SpringKeyframe(-8, duration: 0.1, spring: .snappy)
-                    SpringKeyframe(6, duration: 0.12, spring: .snappy)
-                    SpringKeyframe(0, duration: 0.3, spring: .bouncy)
-                }
-            }
-            .accessibilityHidden(true)
-    }
-
-    private struct Bounce {
-        var scale: Double = 1
-        var angle: Double = 0
-    }
-}
-
-/// The mascot and what it says: instructions, "Oui !", the decoy's "why" line. Once the
-/// sentence is solved the speech bubble turns into Replay and Continue.
+/// What to do, then how it's going, in one quiet centered line under the board: a hand and
+/// "Press, drag and drop the right stickers", then "Oui !" or the decoy's "why" line, tinted.
+/// No card and no bubble, so the stickers stay the loudest thing on screen. Each new message
+/// rises in as the old one fades, and the line steps back while a sticker is held. Once the
+/// sentence is solved it turns into Replay and Continue.
 struct HintBar: View {
     let feedback: LessonViewModel.Feedback
     let bump: Int
-    let mood: BlobMood
+    /// A sticker is in the finger: the hint steps back.
+    let isHolding: Bool
     let onReplay: () -> Void
     let onContinue: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Fixed room, so a longer "why" line never shifts the board. Scaled here, inside the
-    /// screen's Dynamic Type cap.
-    @ScaledMetric(relativeTo: .subheadline) private var areaHeight: CGFloat = 76
+    /// Fixed room, so a longer "why" line never moves the board's floor. Scaled here, inside
+    /// the screen's Dynamic Type cap.
+    @ScaledMetric(relativeTo: .subheadline) private var areaHeight: CGFloat = 58
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            Mascot(mood: mood, bump: bump)
-                .padding(.bottom, 2)
-
-            ZStack(alignment: .bottomLeading) {
-                if feedback == .solved {
-                    HStack(spacing: 10) {
-                        Button(action: onReplay) {
-                            Label("Replay", systemImage: "arrow.counterclockwise")
-                        }
-                        .buttonStyle(PillButtonStyle(kind: .secondary))
-
-                        Button(action: onContinue) {
-                            HStack(spacing: 8) {
-                                Text("Continue")
-                                Image(systemName: "arrow.right")
-                            }
-                        }
-                        .buttonStyle(PillButtonStyle(kind: .primary))
+        ZStack {
+            if feedback == .solved {
+                HStack(spacing: 10) {
+                    Button(action: onReplay) {
+                        Label("Replay", systemImage: "arrow.counterclockwise")
                     }
-                    .transition(.scale(scale: 0.9, anchor: .bottomLeading).combined(with: .opacity))
-                } else {
-                    SpeechBubble(feedback: feedback)
-                        .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? 0 : bump) { content, scale in
-                            content.scaleEffect(scale, anchor: .bottomLeading)
-                        } keyframes: { _ in
-                            KeyframeTrack {
-                                SpringKeyframe(1.04, duration: 0.1, spring: .snappy)
-                                SpringKeyframe(1, duration: 0.3, spring: .bouncy)
-                            }
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
+
+                    Button(action: onContinue) {
+                        HStack(spacing: 8) {
+                            Text("Continue")
+                            Image(systemName: "arrow.right")
                         }
-                        .transition(.scale(scale: 0.9, anchor: .bottomLeading).combined(with: .opacity))
+                    }
+                    .buttonStyle(PillButtonStyle(kind: .primary))
                 }
+                .transition(.scale(scale: 0.92).combined(with: .opacity))
+            } else {
+                HintLine(feedback: feedback)
+                    .id(bump)
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .opacity.combined(with: .offset(y: 8)),
+                        removal: .opacity.combined(with: .offset(y: -4))
+                    ))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .animation(reduceMotion ? Motion.snap : Motion.pill, value: feedback)
-        .frame(height: areaHeight, alignment: .bottom)
+        .frame(maxWidth: .infinity)
+        .frame(height: areaHeight)
+        .opacity(isHolding && feedback != .solved ? 0.38 : 1)
+        .animation(reduceMotion ? Motion.snap : Motion.settle, value: isHolding)
+        .animation(reduceMotion ? Motion.snap : Motion.pill, value: bump)
     }
 }
 
-/// What the mascot says, in a soft card tinted by how it's going. The square bottom-left corner
-/// points at the mascot.
-private struct SpeechBubble: View {
+/// One hint: an SF Symbol and a sentence, centered.
+private struct HintLine: View {
     let feedback: LessonViewModel.Feedback
 
     var body: some View {
-        HStack(alignment: .center, spacing: 9) {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
             Image(systemName: icon)
                 .font(.rounded(.subheadline, weight: .semibold))
                 .accessibilityHidden(true)
             Text(message)
                 .font(.rounded(.subheadline, weight: .medium))
-                .multilineTextAlignment(.leading)
+                .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .minimumScaleFactor(0.85)
-                .contentTransition(.opacity)
         }
-        .foregroundStyle(foreground)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(minHeight: 46)
-        .background {
-            SoftCard(
-                shape: UnevenRoundedRectangle(
-                    topLeadingRadius: 20,
-                    bottomLeadingRadius: 6,
-                    bottomTrailingRadius: 20,
-                    topTrailingRadius: 20,
-                    style: .continuous
-                ),
-                tint: tint
-            )
-        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 12)
         .accessibilityElement(children: .combine)
     }
 
@@ -234,19 +179,11 @@ private struct SpeechBubble: View {
         }
     }
 
-    private var foreground: Color {
+    private var color: Color {
         switch feedback {
-        case .instructions, .solved: Palette.ink
+        case .instructions, .solved: Palette.inkSoft
         case .correct: Palette.successInk
         case .wrong: Palette.errorInk
-        }
-    }
-
-    private var tint: Color {
-        switch feedback {
-        case .instructions, .solved: Palette.accent
-        case .correct: Palette.success
-        case .wrong: Palette.error
         }
     }
 }

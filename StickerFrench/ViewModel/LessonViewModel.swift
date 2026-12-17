@@ -71,6 +71,9 @@ final class LessonViewModel {
     static let trayHitMargin: CGFloat = 14
     /// Inset from a sticker's frame to its visible outline, for the ghost it leaves on the sheet.
     static let ghostInset: CGFloat = 5
+    /// Dropping pieces appear centered this far above the lesson space: above the status bar,
+    /// out of sight.
+    static let dropTop: CGFloat = -110
 
     // MARK: - Content
 
@@ -97,6 +100,16 @@ final class LessonViewModel {
     private(set) var shakeCounts: [WordSticker.ID: Int] = [:]
     /// The last sticker touched stays on top while it travels.
     private(set) var topID: WordSticker.ID?
+
+    // MARK: - Entrance
+
+    /// When the stickers started dropping in. Nil once every one has landed.
+    private(set) var dropStart: Date?
+    /// Each dropping piece's fall, keyed by sticker id or `DecorPlacement.dropID`.
+    private(set) var dropIns: [String: DropIn] = [:]
+    /// Stacking order on the board: the drop goes bottom to top, so a sticker that lands later
+    /// lands on top of its neighbours.
+    private(set) var stackOrder: [WordSticker.ID: Double] = [:]
 
     // MARK: - Celebration
 
@@ -128,6 +141,8 @@ final class LessonViewModel {
     @ObservationIgnored private var tiltRelaxTask: Task<Void, Never>?
     @ObservationIgnored private var revealTask: Task<Void, Never>?
     @ObservationIgnored private var celebrationTask: Task<Void, Never>?
+    @ObservationIgnored private var dropTask: Task<Void, Never>?
+    @ObservationIgnored private var dropRun: UInt64 = 0
     @ObservationIgnored private var rejectTasks: [WordSticker.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var pendingPreviewDrag: (id: WordSticker.ID, progress: CGFloat)?
 
@@ -236,7 +251,7 @@ final class LessonViewModel {
         } else if topID == id {
             500
         } else {
-            Double(index)
+            stackOrder[id] ?? Double(index)
         }
 
         let isVisible = isLaidOut && (sticker.isTarget || !decoysHidden)
@@ -266,6 +281,7 @@ final class LessonViewModel {
             wiggleCount: sticker.isTarget ? celebrateCount : 0,
             wiggleDelay: Double(sticker.slot ?? 0) * 0.07,
             entranceDelay: Double(index) * 0.03,
+            drop: dropStart == nil ? nil : dropIns[id],
             trayLift: lift,
             fall: fallParams[id],
             home: homes[id] ?? .zero,
@@ -345,7 +361,8 @@ final class LessonViewModel {
         tiltRelaxTask?.cancel()
         pendingPreviewDrag = nil
 
-        // Placed words spring home; fallen decoys fly back up and pop onto the sheet.
+        // Placed words spring home; the fallen decoys drop back in from above the screen.
+        startDrop(only: Set(stickers.filter { !$0.isTarget }.map(\.id)), startDelay: 0.12)
         animate(Motion.returnHome) {
             placedIDs = []
             liftedIDs = []
@@ -384,7 +401,13 @@ final class LessonViewModel {
     // MARK: - Private: drop outcomes
 
     private func canPickUp(_ id: WordSticker.ID) -> Bool {
-        phase == .playing && isLaidOut && !placedIDs.contains(id) && rejections[id] == nil
+        phase == .playing && isLaidOut && !placedIDs.contains(id) && rejections[id] == nil && !isDropping(id)
+    }
+
+    /// Still falling or landing: it can't be picked up yet.
+    private func isDropping(_ id: WordSticker.ID) -> Bool {
+        guard let dropStart, let drop = dropIns[id] else { return false }
+        return Date.now.timeIntervalSince(dropStart) < drop.end
     }
 
     private func submit(_ id: WordSticker.ID, at translation: CGSize) {
@@ -578,6 +601,10 @@ final class LessonViewModel {
             seed: lesson.seed
         )
 
+        // Lower on the board means earlier in the drop, so further down the stack.
+        let bottomFirst = newHomes.sorted { $0.value.y == $1.value.y ? $0.key < $1.key : $0.value.y > $1.value.y }
+        stackOrder = Dictionary(uniqueKeysWithValues: bottomFirst.enumerated().map { ($1.key, Double($0)) })
+
         if isLaidOut {
             // e.g. Dynamic Type changed the header height: glide to the new spots.
             animate(Motion.returnHome) {
@@ -600,7 +627,46 @@ final class LessonViewModel {
         revealTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(80))
             guard let self, !Task.isCancelled else { return }
-            self.isLaidOut = true // each sticker pops in with its own staggered spring
+            // Every sticker and decoration drops in from above the screen. Under Reduce Motion
+            // (and in previews) they pop or appear in place instead.
+            self.startDrop(only: nil, startDelay: 0.05)
+            self.isLaidOut = true
+        }
+    }
+
+    /// Drops pieces in from above the screen onto their spots: `only` these stickers, or
+    /// everything (decorations too) when nil.
+    private func startDrop(only ids: Set<WordSticker.ID>?, startDelay: Double) {
+        guard playsEntrance, !reduceMotion else { return }
+
+        // How tall each piece is on screen at its tilt plus the most it wobbles, so it starts
+        // fully above the screen.
+        func height(_ size: CGSize, _ tilt: Double) -> CGFloat {
+            BoardLayout.rotatedBounds(of: size, degrees: abs(tilt) + 15).height
+        }
+        var spots: [(id: String, center: CGPoint, height: CGFloat)] = stickers.compactMap { sticker in
+            guard ids?.contains(sticker.id) ?? true,
+                  let home = homes[sticker.id],
+                  let size = stickerSizes[sticker.id]
+            else { return nil }
+            let onScreen = CGSize(width: size.width * boardScale, height: size.height * boardScale)
+            return (sticker.id, home, height(onScreen, sticker.homeTilt))
+        }
+        if ids == nil {
+            spots += decorPlacements.map { ($0.dropID, $0.center, height($0.kind.size, $0.tilt)) }
+        }
+
+        dropIns = BoardLayout.dropIns(spots, appearingAt: Self.dropTop, seed: lesson.seed &+ dropRun, startDelay: startDelay)
+        dropRun += 1
+        dropStart = .now
+
+        let end = dropIns.values.map(\.end).max() ?? 0
+        dropTask?.cancel()
+        dropTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(end + 0.05))
+            guard let self, !Task.isCancelled else { return }
+            self.dropStart = nil
+            self.dropIns = [:]
         }
     }
 
@@ -663,6 +729,8 @@ struct StickerRenderState: Identifiable, Equatable {
     var wiggleCount: Int
     var wiggleDelay: Double
     var entranceDelay: Double
+    /// Set while it drops in from above the screen.
+    var drop: DropIn?
     var trayLift: LessonViewModel.TrayLift
     var fall: FallParams?
     /// Where the sticker lives on the sheet.

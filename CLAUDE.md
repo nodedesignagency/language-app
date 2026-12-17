@@ -19,7 +19,10 @@
 - **Stickers:** puffy letters, an outline of the same hue, a thin white rim, always one line.
 - **Tray:** the sentence is built word after word. Words still to come are identical
   placeholders that never hint at which word goes where.
-- **Motion:** springs only. Respect Reduce Motion.
+- **Motion:** springs for UI. Things that fall (the entrance drop, decoys falling off) use
+  gravity, matched to the owner's reference video. Respect Reduce Motion.
+- **Change only what's asked.** When the owner asks for an animation, animate the existing
+  layout and stickers. Don't redesign the board, the sticker look or the layout along the way.
 
 ## After every push
 
@@ -37,3 +40,8 @@ There's no Xcode in the cloud container. Before pushing:
   SwiftUI APIs they use, plus a scripted play-through.
 
 Views can only be checked by the owner's simulator run, so say clearly what hasn't been seen yet.
+
+The container has no Swift toolchain: download the Linux tarball from swift.org (6.1 works) into
+`/opt/swift`. Corelibs Foundation's `CGPoint` isn't `Hashable` (Apple's is), so the stand-in
+module needs that conformance. If you render frames on Linux to check timing, they're crude
+boxes, not the real stickers: don't show them to the owner as if they were the app.

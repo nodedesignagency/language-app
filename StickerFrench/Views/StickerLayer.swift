@@ -11,11 +11,13 @@ struct StickerLayer: View {
     var body: some View {
         let states = model.stickers.indices.map { model.renderState(at: $0) }
         let fallStart = model.fallStart
+        let dropStart = model.dropStart
         let isFalling = fallStart != nil && model.phase != .solved
 
-        // The timeline only ticks while the decoys are falling.
-        TimelineView(.animation(minimumInterval: nil, paused: !isFalling)) { context in
+        // The timeline only ticks while stickers drop in, or the decoys fall off.
+        TimelineView(.animation(minimumInterval: nil, paused: !isFalling && dropStart == nil)) { context in
             let elapsed = fallStart.map { context.date.timeIntervalSince($0) }
+            let dropTime = dropStart.map { context.date.timeIntervalSince($0) }
             ZStack {
                 // Peeled-off stickers leave a dotted ghost on the sheet, so you can see where
                 // they came from (and where a wrong one will go back to).
@@ -33,7 +35,8 @@ struct StickerLayer: View {
                     BoardSticker(
                         model: model,
                         state: state,
-                        fallTime: state.fall == nil ? nil : elapsed
+                        fallTime: state.fall == nil ? nil : elapsed,
+                        dropTime: dropTime
                     )
                     .zIndex(state.z)
                 }
@@ -48,6 +51,8 @@ private struct BoardSticker: View {
     let state: StickerRenderState
     /// Seconds since the decoys started falling, or nil.
     let fallTime: Double?
+    /// Seconds since the stickers started dropping in, or nil.
+    let dropTime: Double?
 
     @GestureState private var isTouching = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -55,6 +60,7 @@ private struct BoardSticker: View {
     var body: some View {
         let sticker = state.sticker
         let fall = (state.fall.map { $0.displacement(at: fallTime ?? 0) }) ?? (dx: 0, dy: 0, spin: 0)
+        let drop = state.drop?.pose(at: dropTime ?? 0) ?? DropPose()
 
         StickerView(text: sticker.text, style: sticker.style, variant: sticker.variant, lifted: state.isLifted)
             .equatable()
@@ -97,13 +103,14 @@ private struct BoardSticker: View {
                     SpringKeyframe(1, duration: 0.4, spring: .bouncy)
                 }
             }
-            // Pop onto the sheet (first appearance, and decoys coming back on Replay).
+            // Under Reduce Motion (no drop), pop onto the sheet instead.
             .animation(entranceAnimation) { content in
                 content
                     .opacity(state.isVisible ? 1 : 0)
                     .scaleEffect(state.isVisible ? 1 : 1.35)
             }
-            .gesture(dragGesture(for: sticker.id), including: state.isInteractive ? .all : .none)
+            .opacity(drop.isHidden ? 0 : 1)
+            .gesture(dragGesture(for: sticker.id), including: state.isInteractive && drop.isResting ? .all : .none)
             .scaleEffect(state.scale)
             .rotationEffect(.degrees(state.baseTilt))
             .rotationEffect(.degrees(state.dragTilt))
@@ -115,13 +122,16 @@ private struct BoardSticker: View {
             }
             .rotationEffect(.degrees(fall.spin))
             .offset(x: fall.dx, y: fall.dy)
+            // Dropping in: falls from above the screen onto its spot.
+            .rotationEffect(.degrees(drop.angle))
+            .offset(y: drop.dy)
             .allowsHitTesting(state.isVisible)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(Self.frenchSpeech(sticker.text)))
             .accessibilityHint("Adds this word to your sentence.")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.activate(sticker.id) }
-            .accessibilityHidden(!state.isAccessible)
+            .accessibilityHidden(!state.isAccessible || drop.isHidden)
             .position(state.center)
             // Placed stickers ride along when the tray lifts.
             .animation(reduceMotion ? Motion.snap : Motion.tray, value: state.trayLift)
@@ -131,7 +141,8 @@ private struct BoardSticker: View {
     }
 
     private var entranceAnimation: Animation? {
-        guard model.playsEntrance else { return nil }
+        // Dropping stickers simply appear above the screen and fall in.
+        guard model.playsEntrance, state.drop == nil else { return nil }
         return (reduceMotion ? Motion.snap : Motion.entrance).delay(state.entranceDelay)
     }
 
