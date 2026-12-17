@@ -16,9 +16,19 @@ struct StickerView: View, Equatable {
 
     static let fontSize = WordSticker.fontSize
 
+    /// The page: on the garden the art carries its grain, so the peel looks up that bitmap.
+    @Environment(\.pageStyle) private var page
+
+    /// The sticker's own values; the page comes from the environment and updates it by itself.
+    static func == (lhs: StickerView, rhs: StickerView) -> Bool {
+        lhs.text == rhs.text && lhs.style == rhs.style && lhs.variant == rhs.variant
+            && lhs.lifted == rhs.lifted && lhs.peel == rhs.peel
+    }
+
     var body: some View {
+        let artKey = PuffyLabel.bakeKey(lines: [text], fontSize: Self.fontSize, ink: style.ink, grain: page.grainsStickers)
         PuffyLabel(lines: [text], fontSize: Self.fontSize, ink: style.ink)
-            .modifier(PeelEffect(peel: peel, artKey: PuffyLabel.bakeKey(lines: [text], fontSize: Self.fontSize, ink: style.ink)))
+            .modifier(PeelEffect(peel: peel, artKey: artKey))
             // Peels up quickly under the finger; smooths flat a little more slowly where it lands.
             .animation(peel.amount > 0 ? Motion.peel : Motion.layDown, value: peel)
             .stickerShadow(lifted: lifted)
@@ -28,7 +38,7 @@ struct StickerView: View, Equatable {
 extension View {
     /// Three stacked warm shadows: a tight contact line where the vinyl meets the paper, a short
     /// soft one, and a wide faint ambient one. Lifted, they spread out and fall further away.
-    /// On the garden page, an off-register print copy instead (`PageStyle.stickerPrintInk`).
+    /// On the garden page they're deep ink instead, and stronger (`PageStyle.stickerShadow`).
     func stickerShadow(lifted: Bool = false) -> some View {
         modifier(StickerShadow(lifted: lifted))
     }
@@ -40,21 +50,58 @@ private struct StickerShadow: ViewModifier {
     @Environment(\.pageStyle) private var page
 
     func body(content: Content) -> some View {
-        if let ink = page.stickerPrintInk {
-            // Garden: a crisp copy of the sticker's own shape in lavender, a little off register
-            // (no blur, like the flowers' copies), with a thin deep-ink contact line under it.
-            // Lifted, the copy slips further out and a soft shadow falls below.
-            let deep = Color(hex: 0x05071A)
-            content
-                .shadow(color: deep.opacity(lifted ? 0 : 0.45), radius: 0.6, x: 0, y: 0.8)
-                .shadow(color: ink, radius: 0, x: lifted ? 4 : 2, y: lifted ? 5 : 2.5)
-                .shadow(color: deep.opacity(lifted ? 0.35 : 0), radius: lifted ? 16 : 0, x: 0, y: lifted ? 16 : 0)
-        } else {
-            content
-                .shadow(color: Palette.shadow.opacity(lifted ? 0.10 : 0.24), radius: lifted ? 1 : 0.4, x: 0, y: lifted ? 1 : 0.6)
-                .shadow(color: Palette.shadow.opacity(lifted ? 0.10 : 0.10), radius: lifted ? 6 : 2, x: 0, y: lifted ? 7 : 1.5)
-                .shadow(color: Palette.shadow.opacity(lifted ? 0.14 : 0.07), radius: lifted ? 22 : 8, x: 0, y: lifted ? 22 : 5)
+        let (tone, strength) = page.stickerShadow
+        content
+            .shadow(color: tone.opacity((lifted ? 0.10 : 0.24) * strength), radius: lifted ? 1 : 0.4, x: 0, y: lifted ? 1 : 0.6)
+            .shadow(color: tone.opacity((lifted ? 0.10 : 0.10) * strength), radius: lifted ? 6 : 2, x: 0, y: lifted ? 7 : 1.5)
+            .shadow(color: tone.opacity((lifted ? 0.14 : 0.07) * strength), radius: lifted ? 22 : 8, x: 0, y: lifted ? 22 : 5)
+    }
+}
+
+/// The garden page's print grain, for stickers (`PageStyle.grainsStickers`): a 48-point tile of
+/// half-point specks, each a touch lighter or darker, the same every run. Laid over a sticker's
+/// art source-atop, so it only lands on the vinyl, never round it.
+enum StickerGrain {
+    static let tile: Image = {
+        let side = 96
+        var bytes = [UInt8](repeating: 0, count: side * side * 4)
+        var random = SeededGenerator(seed: 0x6A12_D0C5)
+        for index in 0..<(side * side) {
+            let value = random.unit() * 2 - 1
+            // Premultiplied: a light speck is white at a low alpha, a dark one deep ink.
+            let (red, green, blue, alpha): (Double, Double, Double, Double) = value > 0
+                ? (1, 1, 1, value * 0.12)
+                : (0.06, 0.07, 0.16, -value * 0.10)
+            bytes[index * 4] = UInt8((red * alpha * 255).rounded())
+            bytes[index * 4 + 1] = UInt8((green * alpha * 255).rounded())
+            bytes[index * 4 + 2] = UInt8((blue * alpha * 255).rounded())
+            bytes[index * 4 + 3] = UInt8((alpha * 255).rounded())
         }
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let provider = CGDataProvider(data: Data(bytes) as CFData),
+              let image = CGImage(
+                  width: side,
+                  height: side,
+                  bitsPerComponent: 8,
+                  bitsPerPixel: 32,
+                  bytesPerRow: side * 4,
+                  space: space,
+                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  provider: provider,
+                  decode: nil,
+                  shouldInterpolate: true,
+                  intent: .defaultIntent
+              )
+        else { return Image(systemName: "circle").renderingMode(.template) }
+        // Two pixels to the point: half-point specks, like the page's own grain.
+        return Image(decorative: image, scale: 2)
+    }()
+
+    /// Lays the grain over everything already drawn in `context`, inside its shape only.
+    static func lay(over context: GraphicsContext, size: CGSize) {
+        var grain = context
+        grain.blendMode = .sourceAtop
+        grain.fill(Path(CGRect(origin: .zero, size: size)), with: .tiledImage(tile))
     }
 }
 
@@ -207,15 +254,19 @@ struct PuffyLabel: View {
     let fontSize: CGFloat
     let ink: StickerInk
 
+    /// On the garden page the art carries the page's grain (`PageStyle.grainsStickers`).
+    @Environment(\.pageStyle) private var page
+
     /// The `Baked` key for this art. The peel looks its bitmap up for the flap.
-    static func bakeKey(lines: [String], fontSize: CGFloat, ink: StickerInk) -> String {
-        "puffy|\(lines.joined(separator: "\n"))|\(fontSize)|\(String(describing: ink))"
+    static func bakeKey(lines: [String], fontSize: CGFloat, ink: StickerInk, grain: Bool = false) -> String {
+        "puffy|\(lines.joined(separator: "\n"))|\(fontSize)|\(String(describing: ink))" + (grain ? "|grain" : "")
     }
 
     var body: some View {
+        let grain = page.grainsStickers
         Baked(
-            key: Self.bakeKey(lines: lines, fontSize: fontSize, ink: ink),
-            content: PuffyArt(lines: lines, fontSize: fontSize, ink: ink)
+            key: Self.bakeKey(lines: lines, fontSize: fontSize, ink: ink, grain: grain),
+            content: PuffyArt(lines: lines, fontSize: fontSize, ink: ink, grain: grain)
         )
     }
 }
@@ -225,6 +276,7 @@ private struct PuffyArt: View {
     let lines: [String]
     let fontSize: CGFloat
     let ink: StickerInk
+    let grain: Bool
 
     private var lineGap: CGFloat { -fontSize * 0.2 }
     private var tracking: CGFloat { -fontSize * 0.015 }
@@ -242,7 +294,7 @@ private struct PuffyArt: View {
         .hidden()
         .padding(PuffyCut.Metrics(size: fontSize).margin)
         .overlay {
-            PuffyTextCanvas(lines: lines, font: font, fontSize: fontSize, lineGap: lineGap, tracking: tracking, ink: ink)
+            PuffyTextCanvas(lines: lines, font: font, fontSize: fontSize, lineGap: lineGap, tracking: tracking, ink: ink, grain: grain)
         }
     }
 }
@@ -254,6 +306,7 @@ private struct PuffyTextCanvas: View, Equatable {
     let lineGap: CGFloat
     let tracking: CGFloat
     let ink: StickerInk
+    let grain: Bool
 
     var body: some View {
         Canvas { context, size in
@@ -291,6 +344,9 @@ private struct PuffyTextCanvas: View, Equatable {
                     ctx.draw(text, at: CGPoint(x: rect.midX + offset.x, y: rect.midY + offset.y))
                 }
             }
+            if grain {
+                StickerGrain.lay(over: context, size: size)
+            }
         }
     }
 }
@@ -303,9 +359,15 @@ struct SymbolSticker: View {
     let tint: DecorTint
     var size: CGFloat = 30
 
+    @Environment(\.pageStyle) private var page
+
     var body: some View {
-        Baked(key: "symbol|\(symbol)|\(tint)|\(size)", content: SymbolArt(symbol: symbol, tint: tint, size: size))
-            .stickerShadow()
+        let grain = page.grainsStickers
+        Baked(
+            key: "symbol|\(symbol)|\(tint)|\(size)" + (grain ? "|grain" : ""),
+            content: SymbolArt(symbol: symbol, tint: tint, size: size, grain: grain)
+        )
+        .stickerShadow()
     }
 }
 
@@ -314,6 +376,7 @@ private struct SymbolArt: View {
     let symbol: String
     let tint: DecorTint
     let size: CGFloat
+    let grain: Bool
 
     var body: some View {
         let side = size + PuffyCut.Metrics(size: size).margin * 2
@@ -349,9 +412,8 @@ private struct SymbolArt: View {
                 }
                 ctx.draw(glyph, in: rect.offsetBy(dx: offset.x, dy: offset.y))
             }
-            // A little face, like the blob's, for the symbols that have one.
-            if let face = SymbolFace(symbol: symbol) {
-                BlobFace.draw(face.mood, in: face.rect(in: rect), context: context)
+            if grain {
+                StickerGrain.lay(over: context, size: canvasSize)
             }
         }
         // Symbols resolve at the environment's font size: match it so they stay crisp.
@@ -360,56 +422,15 @@ private struct SymbolArt: View {
     }
 }
 
-/// The face a decoration symbol wears, so the star, the heart and the cup join the blob and
-/// the garden's smiling flower as one cast of characters: a sleepy star, a happy heart, a
-/// smiling cup. Other symbols (the waving hand) stay as they are.
-struct SymbolFace {
-    let mood: BlobMood
-    /// Where the face sits in the glyph's frame, as shares of its width and height: its middle
-    /// and its size. The blob's face drawing fills that box the way it fills a blob.
-    let center: CGPoint
-    let size: CGSize
-
-    init?(symbol: String) {
-        switch symbol {
-        case "star.fill":
-            // Low in the star's body, clear of its arms.
-            mood = .calm
-            center = CGPoint(x: 0.5, y: 0.5)
-            size = CGSize(width: 0.5, height: 0.5)
-        case "heart.fill":
-            // In the middle of the heart, a little above its point.
-            mood = .happy
-            center = CGPoint(x: 0.5, y: 0.42)
-            size = CGSize(width: 0.56, height: 0.56)
-        case "cup.and.saucer.fill":
-            // On the cup's body, left of its handle and above the saucer.
-            mood = .happy
-            center = CGPoint(x: 0.42, y: 0.36)
-            size = CGSize(width: 0.46, height: 0.46)
-        default:
-            return nil
-        }
-    }
-
-    func rect(in glyph: CGRect) -> CGRect {
-        let width = glyph.width * size.width
-        let height = glyph.height * size.height
-        return CGRect(
-            x: glyph.minX + glyph.width * center.x - width / 2,
-            y: glyph.minY + glyph.height * center.y - height / 2,
-            width: width,
-            height: height
-        )
-    }
-}
-
 /// A little blob character with a face, in the same puffy style.
 struct BlobSticker: View {
     let mood: BlobMood
     let tint: DecorTint
 
+    @Environment(\.pageStyle) private var page
+
     var body: some View {
+        let grain = page.grainsStickers
         Canvas { context, size in
             let m = PuffyCut.Metrics(size: min(size.width, size.height) * 0.4)
             let rect = CGRect(origin: .zero, size: size).insetBy(dx: m.cut + 1, dy: m.cut + 1)
@@ -441,6 +462,9 @@ struct BlobSticker: View {
                 ))
             }
             BlobFace.draw(mood, in: rect, context: context)
+            if grain {
+                StickerGrain.lay(over: context, size: size)
+            }
         }
         .stickerShadow()
     }

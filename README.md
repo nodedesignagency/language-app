@@ -179,10 +179,9 @@ every style appears equally often. Every sticker is a single line.
     each printed a little off register over a copy of itself in another ink, with flecks and
     scratches; they turn and sway slowly, and one small flower smiles. The screen goes to the
     dark color scheme here so the status bar turns white; the close button's ✕ goes white too.
-    The stickers belong to the print here: instead of soft warm shadows, each has a crisp copy
-    of its own shape in the garden's lavender a little off register, like the flowers' copies,
-    over a thin deep-ink contact line; lifted, the copy slips further out and a soft shadow
-    falls. The garden only; every other page keeps the warm shadows.
+    The stickers belong to the print here: their shadows are deep ink (twice as strong) instead
+    of warm brown, and they wear a whisper of print grain, baked into their bitmaps. The garden
+    only; every other page keeps the stickers exactly as they were.
   - **Lanes**: four pale lanes running round a green page like a transit line with rounded
     bends, a dashed line marching along them the way the words travel. Kept for other screens.
   - **Swoop**: big bands sweeping up from the bottom left on a tangerine glow, sprayed in out
@@ -197,9 +196,6 @@ every style appears equally often. Every sticker is a single line.
   tangerine.
 - **Type:** SF Pro Rounded everywhere.
 - **Accent:** one periwinkle color.
-- **Decorations:** the star, the heart and the lesson's cup wear little faces in the blob's
-  style (a sleepy star, a happy heart, a smiling cup), so they're one cast of characters with
-  the blob (`SymbolFace`). The waving hand has none.
 - **Stickers:** every word is a puffy sticker drawn in one `Canvas`, with pastel letters and a
   saturated outline of the same hue. Around them sit a little depth, a thin white rim that shades
   slightly at the bottom like real vinyl, and three stacked warm shadows (contact, short and

@@ -47,11 +47,17 @@ enum PageStyle: String, CaseIterable {
         self == .garden ? .white : Palette.ink
     }
 
-    /// On the garden page the stickers sit on the print as if printed on the same press: instead
-    /// of soft shadows, a crisp copy of each sticker's shape a little off register, in the
-    /// garden's lavender, like the flowers' own. Nil everywhere else (warm shadows, as before).
-    var stickerPrintInk: Color? {
-        self == .garden ? Color(hex: 0x9A8CF2) : nil
+    /// Whether the stickers wear a whisper of the page's print grain, baked into their bitmaps
+    /// so they feel stuck onto the same printed paper. The garden only (the owner's ask).
+    var grainsStickers: Bool {
+        self == .garden
+    }
+
+    /// The stickers' shadow tone and how strong it is: deep ink, about twice as strong, on the
+    /// garden's dark print, where warm brown doesn't show, so they sit on the page rather than
+    /// float; the warm shadow everywhere else, as before.
+    var stickerShadow: (tone: Color, strength: Double) {
+        self == .garden ? (Color(hex: 0x05071A), 2.0) : (Palette.shadow, 1.0)
     }
 
     /// Text written on the page: the title.
