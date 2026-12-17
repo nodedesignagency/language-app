@@ -15,12 +15,14 @@
 - **The page is vibrant now (owner's request).** A glow of color with a pale, textured pattern
   moving over it, drawn by Metal shaders (`PagePatterns.metal` + `PageBackdrop`) the way Dwell's
   wrap pages do theirs (`nodedesignagency/dwell`: `SwirlStripesLive`, `SteppedWavesLive`).
-  Default `PageStyle.rings` (crayon rings on violet); `lilac` (lanes in image-1 lilac and ice),
-  `garden` (riso flowers on ink blue, dark color scheme), `lanes` (green, keep it: the owner may
-  use it elsewhere) and `swoop` (tangerine) are options, and the old plain paper; a double tap
-  on an empty part of the page switches in debug builds. The owner rejected a pixel-stepped look
-  as cheap: keep edges smooth and the texture analog (crayon, grain, spray). Text written
-  straight on the page must use the `@Environment(\.pageStyle)` colors (`page.ink`,
+  Default `PageStyle.rings` (crayon rings on violet); `weave` and `braid` (crayon threads in
+  image-1 lilac and ice, woven or braided), `garden` (riso flowers on ink blue, dark color
+  scheme), `lanes` (green, keep it: the owner may use it elsewhere) and `swoop` (tangerine) are
+  options, and the old plain paper; a double tap on an empty part of the page switches in debug
+  builds. The owner rejected a pixel-stepped look as cheap: keep edges smooth and the texture
+  analog (crayon, grain, spray). Nothing that reads as a road (dashed lines down a band,
+  overpass crossings): the owner said roads make no sense here; threads, weaving and braids do.
+  Text written straight on the page must use the `@Environment(\.pageStyle)` colors (`page.ink`,
   `page.inkSoft`, ...), never `Palette.ink` directly: white on violet and ink blue, ink on
   lilac, green and tangerine. Cards, the tray and stickers keep their own surfaces.
 - **Shaders:** write them in a plain subset (float math, single `.x` or `.r` members, no

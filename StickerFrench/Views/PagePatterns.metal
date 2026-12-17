@@ -262,86 +262,113 @@ static float2 laneNearer(float2 a, float2 b) {
     return pagePixel(rgb, color);
 }
 
-// MARK: - Lilac lanes
+// MARK: - Weave
 
-// The lilac lanes' route, planned as a turtle walks it (in points of a 393-wide screen, from
-// the top): in from the right along the top, a wide bend down the left behind the cards, a
-// wide bend out across the open strip under the feedback line with a soft S in it, then down
-// into the pile with another. Each piece is a straight (A: 0, start x, start y, heading x;
-// B: heading y, length, unused, route length before it) or a bend (A: 1, centre x, centre y,
-// radius; B: start angle, turn, which side the centre is on, route length before it).
-constant int lilacPieceCount = 10;
-constant float4 lilacPieceA[10] = {
-    float4(0.0000f, 430.0000f, 40.0000f, -1.0000f),
-    float4(1.0000f, 172.0000f, 150.0000f, 110.0000f),
-    float4(0.0000f, 62.0000f, 150.0000f, 0.0000f),
-    float4(1.0000f, 182.0000f, 440.0000f, 120.0000f),
-    float4(1.0000f, 182.0000f, 650.0000f, 90.0000f),
-    float4(1.0000f, 266.5049f, 491.0694f, 90.0000f),
-    float4(1.0000f, 266.5049f, 661.0694f, 80.0000f),
-    float4(1.0000f, 216.5049f, 661.0694f, 130.0000f),
-    float4(1.0000f, 441.6715f, 791.0694f, 130.0000f),
-    float4(0.0000f, 311.6715f, 791.0694f, 0.0000f),
-};
-constant float4 lilacPieceB[10] = {
-    float4(0.0000f, 258.0000f, 0.0000f, 0.0000f),
-    float4(-1.5708f, -1.5708f, -1.0000f, 258.0000f),
-    float4(1.0000f, 290.0000f, 0.0000f, 430.7876f),
-    float4(3.1416f, -1.5708f, -1.0000f, 720.7876f),
-    float4(-1.5708f, 0.4887f, 1.0000f, 909.2832f),
-    float4(2.0595f, -0.4887f, -1.0000f, 953.2655f),
-    float4(-1.5708f, 1.5708f, 1.0000f, 997.2477f),
-    float4(0.0000f, 0.5236f, 1.0000f, 1122.9115f),
-    float4(-2.6180f, -0.5236f, -1.0000f, 1190.9793f),
-    float4(1.0000f, 300.0000f, 0.0000f, 1259.0471f),
-};
+/// Paints one lilac thread over `rgb` at a point `away` points from its middle line: a broad
+/// pale-ice band, a strip of page, and a thin pale-lilac band either side, 48 across in all.
+/// `wax` is the crayon's unevenness.
+static float3 threadPaint(float3 rgb, float away, float wax, half4 ice, float iceStrength,
+                          half4 mist, float mistStrength) {
+    float band = 1.0f - smoothstep(12.4f, 13.6f, away);
+    float side = (1.0f - smoothstep(23.4f, 24.6f, away)) * smoothstep(16.4f, 17.6f, away);
+    rgb = mix(rgb, pageRGB(mist), side * mistStrength * wax);
+    return mix(rgb, pageRGB(ice), band * iceStrength * wax);
+}
 
-/// Image 1's colours, our way: four lanes on a lilac glow, broad pale-ice ones taking turns with
-/// paler lilac ones, following a hand-drawn route with wide soft bends rather than the green
-/// lanes' transit corners. Their edges are ragged like crayon and the route wobbles a little,
-/// as if drawn by hand. A dashed indigo line runs down the third lane, marching along.
-[[ stitchable ]] half4 pageLilacLanes(float2 position, half4 color, float2 size, float time,
-                                      half4 ice, float iceStrength, half4 mist, float mistStrength,
-                                      half4 dashes, float dashStrength) {
+/// Where the top thread passes over: a thin edge of the page round it, cut into the one below.
+static float3 threadGap(float3 rgb, float away, float3 field) {
+    return mix(rgb, field, 1.0f - smoothstep(26.5f, 27.7f, away));
+}
+
+/// Threads woven loosely across the page, as a sentence gets woven together word by word: three
+/// running down and four across, each the lilac look's band (pale ice between thin pale lilac,
+/// ragged crayon edges), passing over and under each other in turn like a basket weave. Every
+/// thread waves gently and slowly, as if the weave breathed. Nothing reads as a road: no
+/// dashes, and the crossings interlace.
+[[ stitchable ]] half4 pageWeave(float2 position, half4 color, float2 size, float time,
+                                 half4 ice, float iceStrength, half4 mist, float mistStrength) {
+    float unit = size.x / 393.0f;
+    float2 point = position / unit;
+    float height = size.y / unit;
+    float rough = (pageNoise(point * 0.42f) - 0.5f) * 2.6f + (pageNoise(point * 1.35f) - 0.5f) * 1.1f;
+    float wax = mix(0.86f, 1.0f, pageNoise(point * 0.35f));
+    float3 field = pageRGB(color);
+
+    // The nearest thread running down (three, a third of the width apart)...
+    float downAway = 100000.0f;
+    float down = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        float middle = 393.0f * (float(i) + 0.5f) / 3.0f + 10.0f * sin(point.y * 0.018f + float(i) * 1.9f + time * 0.5f);
+        float slope = 10.0f * 0.018f * cos(point.y * 0.018f + float(i) * 1.9f + time * 0.5f);
+        float away = abs(point.x - middle) / sqrt(1.0f + slope * slope);
+        if (away < downAway) {
+            downAway = away;
+            down = float(i);
+        }
+    }
+    // ...and across (four, spread down the screen).
+    float acrossAway = 100000.0f;
+    float across = 0.0f;
+    for (int j = 0; j < 4; j++) {
+        float middle = height * (0.1f + 0.26f * float(j)) + 9.0f * sin(point.x * 0.02f + float(j) * 1.3f - time * 0.45f);
+        float slope = 9.0f * 0.02f * cos(point.x * 0.02f + float(j) * 1.3f - time * 0.45f);
+        float away = abs(point.y - middle) / sqrt(1.0f + slope * slope);
+        if (away < acrossAway) {
+            acrossAway = away;
+            across = float(j);
+        }
+    }
+    downAway += rough;
+    acrossAway += rough;
+
+    // Over and under in turn, like a checkerboard.
+    float parity = down + across - 2.0f * floor((down + across) * 0.5f);
+    bool downOnTop = parity < 0.5f;
+    float topAway = downOnTop ? downAway : acrossAway;
+    float belowAway = downOnTop ? acrossAway : downAway;
+
+    float3 rgb = threadPaint(field, belowAway, wax, ice, iceStrength, mist, mistStrength);
+    rgb = threadGap(rgb, topAway, field);
+    rgb = threadPaint(rgb, topAway, wax, ice, iceStrength, mist, mistStrength);
+    rgb = pageGrain(rgb, position, 0.07f);
+    return pagePixel(rgb, color);
+}
+
+// MARK: - Braid
+
+/// Two of the weave's threads braiding down the page, over and under in turn, flowing slowly
+/// downward (a whole wave every 24 s): the first lilac look, without the dashes that made it
+/// read as a road.
+[[ stitchable ]] half4 pageBraid(float2 position, half4 color, float2 size, float time,
+                                 half4 ice, float iceStrength, half4 mist, float mistStrength) {
     float unit = size.x / 393.0f;
     float2 point = position / unit;
 
-    float2 hit = float2(100000.0f, 0.0f);
-    for (int i = 0; i < lilacPieceCount; i++) {
-        float4 a = lilacPieceA[i];
-        float4 b = lilacPieceB[i];
-        float2 piece = a.x < 0.5f
-            ? laneStraight(point, float2(a.y, a.z), float2(a.w, b.x), b.y, b.w)
-            : laneBend(point, float2(a.y, a.z), a.w, b.x, b.y, b.z, b.w);
-        hit = laneNearer(hit, piece);
-    }
-    // Drawn by hand: the route wobbles a few points, slowly.
-    float wobble = (pageNoise(float2(hit.y * 0.012f, time * 0.08f)) - 0.5f) * 7.0f;
-    float rough = (pageNoise(point * 0.45f) - 0.5f) * 2.6f + (pageNoise(point * 1.4f) - 0.5f) * 1.1f;
-    float across = hit.x + wobble;
+    // Each thread's middle line: x = 196.5 + 112 sin(θ), θ = ω y − drift (+ π for the second).
+    float amplitude = 112.0f;
+    float omega = 2.0f * M_PI_F / 520.0f;
+    float drift = time * 2.0f * M_PI_F / 24.0f;
+    float rough = (pageNoise(point * 0.42f) - 0.5f) * 2.8f + (pageNoise(point * 1.35f) - 0.5f) * 1.1f;
+    float wax = mix(0.86f, 1.0f, pageNoise(point * 0.35f));
+    float3 field = pageRGB(color);
 
-    float laneWidth = 16.0f;
-    float pitch = 21.0f;
-    float bundle = 4.0f * laneWidth + 3.0f * 5.0f;
-    float slot = (across + bundle * 0.5f) / pitch;
-    float lane = floor(slot);
-    float within = (slot - lane) * pitch;
-    float edge = min(within, laneWidth - within) - rough;
-    float cover = (lane >= 0.0f && lane <= 3.0f) ? smoothstep(-0.6f, 0.6f, edge) : 0.0f;
-    cover *= mix(0.84f, 1.0f, pageNoise(point * 0.32f));
+    // They cross wherever sin θ = 0; between two crossings the same one stays on top.
+    float theta0 = omega * point.y - drift + 0.6f;
+    float crossing = floor(theta0 / M_PI_F);
+    float firstOnTop = (crossing - 2.0f * floor(crossing * 0.5f)) < 0.5f ? 1.0f : 0.0f;
 
-    float3 rgb = pageRGB(color);
-    float odd = lane - 2.0f * floor(lane * 0.5f);
-    float3 tint = odd < 0.5f ? pageRGB(ice) : pageRGB(mist);
-    rgb = mix(rgb, tint, cover * (odd < 0.5f ? iceStrength : mistStrength));
-
-    // The dashes: 8 long and 3 wide with round ends, every 19, marching 13 points a second.
-    if (lane > 1.5f && lane < 2.5f) {
-        float u = (fract((hit.y - time * 13.0f) / 19.0f) - 0.5f) * 19.0f;
-        float v = within - laneWidth * 0.5f;
-        float gap = length(float2(max(abs(u) - 2.5f, 0.0f), v));
-        float dash = 1.0f - smoothstep(1.2f, 1.9f, gap);
-        rgb = mix(rgb, pageRGB(dashes), dash * dashStrength);
+    float3 rgb = field;
+    for (int pass = 0; pass < 2; pass++) {
+        // The one underneath first.
+        float which = (pass == 0) ? (1.0f - firstOnTop) : firstOnTop;
+        float theta = theta0 + which * M_PI_F;
+        float middle = 196.5f + amplitude * sin(theta);
+        float slope = amplitude * omega * cos(theta);
+        float away = abs((point.x - middle) / sqrt(1.0f + slope * slope)) + rough;
+        if (pass == 1) {
+            rgb = threadGap(rgb, away, field);
+        }
+        rgb = threadPaint(rgb, away, wax, ice, iceStrength, mist, mistStrength);
     }
     rgb = pageGrain(rgb, position, 0.07f);
     return pagePixel(rgb, color);
@@ -352,7 +379,9 @@ constant float4 lilacPieceB[10] = {
 // The garden's flowers and leaves, back to front. Positions are points across a 393-wide
 // screen and a share of the screen's height down it; the size is the flower's radius or the
 // leaf's length. Kept out of the strip under the tray where the feedback line sits, and
-// mostly to the edges, so the cards sit in a clearing.
+// mostly to the edges, so the cards sit in a clearing. Round the sticker pile they only peek
+// in from the sides and the bottom corners, so a sticker overlaps a petal here and there for
+// depth but the pile never sits on a bed of flowers.
 //   gardenSpots:  x, share down, size, kind (0 flower, 1 leaf, 2 flower with a face)
 //   gardenLooks:  petals (flowers) or pointing angle in radians (leaves), fill ink, offset ink,
 //                 fleck ink (inks: 0 tomato, 1 leaf green, 2 lavender, 3 marigold, 4 pink)
@@ -370,10 +399,10 @@ constant float4 gardenSpots[15] = {
     float4(392.0f, 0.62f, 62.0f, 0.0f),
     float4(72.0f, 0.645f, 34.0f, 2.0f),
     float4(300.0f, 0.69f, 26.0f, 0.0f),
-    float4(210.0f, 1.0f, 130.0f, 1.0f),
-    float4(393.0f, 0.97f, 110.0f, 1.0f),
-    float4(40.0f, 0.93f, 72.0f, 0.0f),
-    float4(360.0f, 0.86f, 58.0f, 0.0f),
+    float4(-14.0f, 0.8f, 95.0f, 1.0f),
+    float4(407.0f, 0.79f, 90.0f, 1.0f),
+    float4(-20.0f, 0.985f, 56.0f, 0.0f),
+    float4(412.0f, 0.96f, 50.0f, 0.0f),
 };
 constant float4 gardenLooks[15] = {
     float4(0.55f, 1.0f, 2.0f, 3.0f),
@@ -387,8 +416,8 @@ constant float4 gardenLooks[15] = {
     float4(6.0f, 4.0f, 2.0f, 3.0f),
     float4(5.0f, 3.0f, 0.0f, 0.0f),
     float4(6.0f, 0.0f, 3.0f, 3.0f),
-    float4(-1.3f, 1.0f, 2.0f, 3.0f),
-    float4(3.6f, 1.0f, 3.0f, 3.0f),
+    float4(-0.45f, 1.0f, 2.0f, 3.0f),
+    float4(3.55f, 1.0f, 3.0f, 3.0f),
     float4(6.0f, 2.0f, 0.0f, 4.0f),
     float4(5.0f, 0.0f, 3.0f, 4.0f),
 };

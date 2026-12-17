@@ -4,14 +4,16 @@ import SwiftUI
 /// straight onto it (the title and the feedback line). Cards, the tray and the stickers bring
 /// their own surfaces, so they look the same on every page.
 ///
-/// Five moving patterns, after the owner's references and drawn the way Dwell's wrap pages
+/// Six moving patterns, after the owner's references and drawn the way Dwell's wrap pages
 /// draw theirs (a color glow with a pale textured pattern flowing over it, on the GPU, still
 /// under Reduce Motion), and the original paper:
 ///
 /// - `rings`: crayon rings rippling out from behind the tray on a violet glow, one in four a
 ///   dotted line. The default.
-/// - `lilac`: the lanes in lilac and pale ice, on a hand-drawn route with wide soft bends and
-///   ragged crayon edges, an indigo dashed line marching along.
+/// - `weave`: crayon threads on a lilac glow (a broad pale-ice band between thin pale-lilac
+///   ones, ragged edges), three down and four across, woven over and under like a basket, as
+///   the sentence gets woven together; they wave gently.
+/// - `braid`: two of those threads weaving straight down the page like a braid, flowing slowly.
 /// - `garden`: riso-printed crayon flowers and leaves round the edges of a deep ink-blue page,
 ///   printed a little off register, turning and swaying slowly; one small flower smiles.
 /// - `lanes`: a bundle of pale lanes running round the page like a transit line on a green
@@ -23,7 +25,7 @@ import SwiftUI
 /// In debug builds a double tap on an empty part of the page switches to the next one. The
 /// choice is remembered between runs.
 enum PageStyle: String, CaseIterable {
-    case rings, lilac, garden, lanes, swoop, paper
+    case rings, weave, braid, garden, lanes, swoop, paper
 
     var next: PageStyle {
         let all = Self.allCases
@@ -31,7 +33,7 @@ enum PageStyle: String, CaseIterable {
     }
 
     /// Whether text on the page is white (on the violet and the ink blue) or ink (on the paper,
-    /// the lilac and the bright green and tangerine, where white wouldn't read).
+    /// the lilac of the weave and the bright green and tangerine, where white wouldn't read).
     private var isDark: Bool { self == .rings || self == .garden }
 
     /// The screen's color scheme. Dark only on the garden's deep ink blue, so the status bar
@@ -57,7 +59,7 @@ enum PageStyle: String, CaseIterable {
         switch self {
         case .paper: Palette.inkSoft
         case .rings, .garden: .white
-        case .lilac, .lanes, .swoop: Palette.ink
+        case .weave, .braid, .lanes, .swoop: Palette.ink
         }
     }
 
@@ -67,7 +69,7 @@ enum PageStyle: String, CaseIterable {
         switch self {
         case .paper: Palette.successInk
         case .rings, .garden: Color(hex: 0xD2FCE6)
-        case .lilac, .lanes, .swoop: Palette.ink
+        case .weave, .braid, .lanes, .swoop: Palette.ink
         }
     }
 
@@ -76,7 +78,7 @@ enum PageStyle: String, CaseIterable {
         switch self {
         case .paper: Palette.errorInk
         case .rings, .garden: Color(hex: 0xFFE8EE)
-        case .lilac, .lanes, .swoop: Palette.ink
+        case .weave, .braid, .lanes, .swoop: Palette.ink
         }
     }
 
