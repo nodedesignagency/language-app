@@ -8,8 +8,22 @@ SwiftUI, iOS 17+, no third-party dependencies.
 
 ## Run it
 
-1. Open `StickerFrench.xcodeproj` in Xcode 16 or later.
-2. Pick an iPhone simulator and press Run.
+From Terminal, with Xcode 16 or later installed, this builds the app and opens it in the
+iOS Simulator:
+
+```bash
+git clone https://github.com/nodedesignagency/language-app.git ~/language-app && cd ~/language-app && ./scripts/run.sh
+```
+
+After that, to get the latest changes and run again:
+
+```bash
+cd ~/language-app && git pull && ./scripts/run.sh
+```
+
+`run.sh` uses an iPhone simulator that's already booted, otherwise the newest "iPhone NN Pro".
+To choose one, pass its name: `./scripts/run.sh "iPhone 16"`. You can also open
+`StickerFrench.xcodeproj` in Xcode and press Run.
 
 Previews live in `StickerFrench/Previews/LessonPreviews.swift`: **Start**, **Mid-drag**, **Solved**
 (plus a second lesson). `StickerView.swift` has an **All materials** preview of the six sticker
