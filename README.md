@@ -3,8 +3,9 @@
 A SwiftUI screen for a language-learning app. You read a sentence in English and build it in
 French by picking the right word stickers out of a pile and dropping them into a tray. When it
 opens, the stickers rain down from above the screen and pile up at the bottom, landing on top of
-and beside each other under real physics. Decoys get tossed back onto the pile with a one-line
-explanation of why they're wrong.
+and beside each other under real physics. Wrong ones spring back to their spot with a one-line
+explanation of why they're wrong. The physics is only the falling: once the pile has landed it
+stays put, and drag and drop works with springs.
 
 SwiftUI, iOS 17+, no third-party dependencies.
 
@@ -38,13 +39,13 @@ current one.
 
 | Action | What happens |
 | --- | --- |
-| Open | Stickers and decorations rain down from above the screen in loose waves, land, tumble and settle into a pile at the bottom of the screen. A sticker can be picked up as soon as it has landed |
-| Press | The sticker lifts out of the pile: scales to 1.1, straightens to 0°, the shadow deepens, light haptic. Whatever rested on it falls into the gap |
+| Open | Stickers and decorations rain down from above the screen in loose waves, land, tumble and settle into a pile at the bottom of the screen. Stickers can be picked up once the pile has landed |
+| Press | The sticker lifts out of the pile: scales to 1.1, straightens to 0°, the shadow deepens, light haptic. The rest of the pile stays put |
 | Drag | Follows the finger 1:1 and swings a few degrees with horizontal velocity |
 | Over the tray | The tray glows blue and lifts; placed stickers ride along |
 | Correct drop | The next word in the sentence springs into the next blank with a little overshoot, the progress bar steps up, success haptic |
-| Wrong drop | Shakes, the tray flashes red, then the sticker is flicked off the tray and tumbles back onto the pile, error haptic. A decoy shows its "why" line under the tray; a right word too early says what comes first |
-| Drop elsewhere | Falls back into the pile from where you let go, carrying a little of your fling, no penalty |
+| Wrong drop | Shakes, the tray flashes red, the sticker springs back to its spot in the pile, error haptic. A decoy shows its "why" line under the tray; a right word too early says what comes first |
+| Drop elsewhere | Springs back to its spot in the pile, no penalty |
 | Tap | Same as dropping on the tray (also the VoiceOver path) |
 | Win | The pile breaks up and falls off the bottom of the screen, the sentence wiggles, "Parfait !" slaps on, and Replay and Continue appear at the bottom |
 | Replay | The sentence is knocked out of the tray and tumbles down, and everything else rains down again on top |
@@ -102,17 +103,23 @@ every style appears equally often. Every sticker is a single line.
   positions in one `.lesson` coordinate space, so each move is one continuous spring. Slots
   report their frames from inside the tray's lift transform, and the model applies the same
   lift to placed stickers, so they move with the tray.
-- **Springs, plus physics for the pile.** UI springs are in `Support/Motion.swift`. The board is
-  a small rigid-body world (`PhysicsWorld`, a Swift port of Box2D-Lite: box collisions, friction,
-  a little bounce, stacking that comes to rest, then sleep). A `TimelineView` steps it while
-  anything moves and pauses once it's asleep. Gravity and entry speed are measured off the owner's
-  reference video.
+- **Physics for the falling, springs for everything else.** UI springs are in
+  `Support/Motion.swift`. The drop (and Replay) runs in a small rigid-body world (`PhysicsWorld`,
+  a Swift port of Box2D-Lite: box collisions, friction, a little bounce, stacking that comes to
+  rest, then sleep). Gravity and entry speed are measured off the owner's reference video. Once
+  the pile has landed it's frozen: dragging never moves it, and stickers spring back to their
+  spots. The world sleeps when speeds are near zero, or when nothing has moved more than a
+  point in a quarter second, so a word creeping against its neighbours can't keep it awake.
+- **A clock that can't touch a finger.** An invisible `BoardClock` (a `TimelineView` in the
+  board's background) ticks the model while the pile falls or falls away, and pauses after.
+  The stickers are never inside it: an earlier version had them inside, and starting the clock
+  when a sticker was picked up cut the drag off.
 - **The pile.** Each sticker's physics box is its vinyl, not its frame (`WordSticker.inkRect`
   knows how tall the letters reach), so stickers touch rim to rim. A soft upright spring past
   12° keeps words readable: they lean on each other but settle within about 25°. Pieces drop in
   loose waves, bigger ones first for a flat base, each in a lane clear of the last few. The pile
   sits on the bottom edge of the screen, and swipes from there pick stickers up instead of going
-  home.
+  home. A placed word leaves its gap in the pile until Replay.
 - **A tray that gives nothing away.** The sentence is built word after word. Each word still to
   come is a dotted sticker spot, like a sticker album, all the same size, so you can't match
   words by shape. The next spot gently breathes in cobalt. A placed word takes its own width

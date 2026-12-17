@@ -20,7 +20,11 @@
 - **Tray:** the sentence is built word after word. Words still to come are identical
   placeholders that never hint at which word goes where.
 - **Motion:** springs for UI. The board is a physics pile: stickers rain down and pile up at the
-  bottom like the owner's reference video (`PhysicsWorld`). Respect Reduce Motion.
+  bottom like the owner's reference video (`PhysicsWorld`). Physics is only the falling
+  animation (the drop and Replay). Once landed the pile is frozen and drag and drop is springs:
+  that's how the owner wants it. Respect Reduce Motion.
+- **Never put stickers inside a `TimelineView`.** The board's clock is a separate invisible view.
+  When stickers sat inside it, starting the clock on pickup cut every drag off.
 - **No instruction hint.** The owner asked to hide "Press, drag and drop". Feedback after an
   answer sits under the tray; Replay and Continue sit at the bottom once solved.
 - **Smoothness:** stickers are drawn once into bitmaps (`Baked`). Never draw puffy stickers live

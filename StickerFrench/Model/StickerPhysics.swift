@@ -179,6 +179,13 @@ final class PhysicsWorld {
         var sleepSpin = 0.1
         /// Still for this long, the world sleeps.
         var sleepDelay = 0.3
+        /// Settled, judged by distance rather than speed: if nothing has moved more than
+        /// `settleDistance` points or turned more than `settleTurn` radians over `settleWindow`
+        /// seconds, the world sleeps. A pile with a word gently creeping against the upright
+        /// spring is settled to the eye long before its speeds are all near zero.
+        var settleWindow = 0.25
+        var settleDistance = 1.0
+        var settleTurn = 0.02
         /// Awake for this long, the world sleeps anyway, so a jittery pile can't keep the
         /// display clock running forever.
         var maxAwake = 7.0
@@ -199,6 +206,8 @@ final class PhysicsWorld {
     private var lastClock: Double?
     private var stillFor = 0.0
     private var awakeFor = 0.0
+    private var checkpoint: [Int: (position: Vec2, angle: Double)] = [:]
+    private var checkpointAge = 0.0
 
     init(tuning: Tuning = Tuning()) {
         self.tuning = tuning
@@ -282,6 +291,8 @@ final class PhysicsWorld {
         isAsleep = false
         stillFor = 0
         awakeFor = 0
+        checkpoint = [:]
+        checkpointAge = 0
     }
 
     // MARK: Time
@@ -391,7 +402,27 @@ final class PhysicsWorld {
         stillFor = isStill ? stillFor + dt : 0
         if stillFor >= tuning.sleepDelay || (awakeFor >= tuning.maxAwake && pending.isEmpty) {
             fallAsleep()
+            return
         }
+
+        // Every `settleWindow`, compare with where everything was last time.
+        checkpointAge += dt
+        guard checkpointAge >= tuning.settleWindow else { return }
+        let isSettled = pending.isEmpty && !checkpoint.isEmpty && bodies.allSatisfy { body in
+            guard !body.isStatic else { return true }
+            guard let then = checkpoint[body.handle] else { return false }
+            return (body.position - then.position).length < tuning.settleDistance
+                && abs(body.angle - then.angle) < tuning.settleTurn
+        }
+        if isSettled {
+            fallAsleep()
+            return
+        }
+        checkpoint = [:]
+        for body in bodies where !body.isStatic {
+            checkpoint[body.handle] = (body.position, body.angle)
+        }
+        checkpointAge = 0
     }
 
     private func fallAsleep() {

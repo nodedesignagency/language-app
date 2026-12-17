@@ -2,9 +2,9 @@ import SwiftUI
 
 /// The board: every word sticker and decoration, positioned absolutely in the `.lesson` space.
 ///
-/// One `TimelineView` drives it. While the pile moves, it ticks every frame and asks the model
-/// where everything is (stepping the physics); once the pile is asleep it pauses, and the
-/// stickers sit still at their resting poses. It ticks again while the decoys fall off.
+/// The stickers read where they are from the model. While the pile falls (or falls away at the
+/// end), a separate, invisible `BoardClock` ticks the model every display frame. The stickers
+/// are never inside that clock, so starting or stopping it can't interrupt a finger on one.
 ///
 /// One layer for all stickers means a sticker never changes parent: from the pile, to the
 /// finger, to its slot and back, it is the same view moving to a new position.
@@ -12,36 +12,48 @@ struct StickerLayer: View {
     let model: LessonViewModel
 
     var body: some View {
-        let fallStart = model.fallStart
+        let elapsed = model.fallStart.map { model.clock.timeIntervalSince($0) }
+        let decor = model.decorStates()
+        let words = model.stickers.indices.map { model.renderState(at: $0) }
 
-        TimelineView(.animation(minimumInterval: nil, paused: !model.isTicking)) { context in
-            let poses = model.boardPoses(at: context.date)
-            let elapsed = fallStart.map { context.date.timeIntervalSince($0) }
-            let decor = model.decorStates(poses: poses)
-            let words = model.stickers.indices.map { model.renderState(at: $0, poses: poses) }
-
-            ZStack {
-                ForEach(decor) { state in
-                    BoardDecor(state: state, fallTime: elapsed)
-                        .zIndex(state.z)
-                }
-                ForEach(words) { state in
-                    BoardSticker(model: model, state: state, fallTime: state.fall == nil ? nil : elapsed)
-                        .zIndex(state.z)
-                }
+        ZStack {
+            ForEach(decor) { state in
+                BoardDecor(state: state, fallTime: elapsed)
+                    .zIndex(state.z)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onChange(of: context.date) {
-                model.frameDidRender()
+            ForEach(words) { state in
+                BoardSticker(model: model, state: state, fallTime: state.fall == nil ? nil : elapsed)
+                    .zIndex(state.z)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            BoardClock(model: model)
+        }
+    }
+}
+
+/// Ticks the model once per display frame while the board moves, and draws nothing. Kept apart
+/// from the stickers so pausing or resuming it never touches their gestures.
+private struct BoardClock: View {
+    let model: LessonViewModel
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: nil, paused: !model.isTicking)) { context in
+            Color.clear
+                .onChange(of: context.date) { _, date in
+                    model.tick(date)
+                }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
 private struct BoardSticker: View {
     let model: LessonViewModel
     let state: StickerRenderState
-    /// Seconds since the pile started falling off, or nil.
+    /// Seconds since the pile started falling away, or nil.
     let fallTime: Double?
 
     @GestureState private var isTouching = false
@@ -99,7 +111,7 @@ private struct BoardSticker: View {
             }
             .gesture(dragGesture(for: sticker.id), including: state.isInteractive ? .all : .none)
             .scaleEffect(state.scale)
-            // The physics owns the angle while the pile moves.
+            // The falling pile owns the angle while it moves.
             .transaction { transaction in
                 if state.angleIsLive { transaction.animation = nil }
             } body: { content in
