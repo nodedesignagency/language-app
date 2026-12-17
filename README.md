@@ -28,7 +28,7 @@ To choose one, pass its name: `./scripts/run.sh "iPhone 16"`. You can also open
 
 Previews live in `StickerFrench/Previews/LessonPreviews.swift`: **Start**, **Mid-drag**, **Solved**
 (plus a second lesson). `StickerView.swift` has an **All materials** preview of the six sticker
-styles.
+styles, and `PeelEffect.swift` a **Peel** preview of a sticker peeling.
 
 In the demo app, **Continue** moves to the next sample lesson and the close button restarts the
 current one.
@@ -38,12 +38,12 @@ current one.
 | Action | What happens |
 | --- | --- |
 | Open | Stickers and decorations drop in from above the screen one after another, lowest spots first, fall under gravity and land on their spots with a small hop while their tilt settles. They can be picked up once they're still |
-| Press | The sticker lifts: scales to 1.1, straightens to 0°, the shadow deepens, light haptic |
-| Drag | Follows the finger 1:1 and swings a few degrees with horizontal velocity |
+| Press | The sticker lifts: scales to 1.1, straightens to 0°, the shadow deepens, light haptic. The end under your finger starts to peel up at a corner, showing the white backing |
+| Drag | Follows the finger 1:1 and swings a few degrees with horizontal velocity. The first 30 pt of pull peel it further off the sheet; it stays peeled while you carry it |
 | Over the tray | The tray glows blue and lifts; placed stickers ride along |
-| Correct drop | The next word in the sentence springs into the next blank with a little overshoot, the progress bar steps up, success haptic |
+| Correct drop | The next word in the sentence springs into the next blank with a little overshoot and smooths flat as it lands, the progress bar steps up, success haptic |
 | Wrong drop | Shakes, the tray flashes red, the sticker springs back to its spot, error haptic. A decoy shows its "why" line; a right word too early says what comes first |
-| Drop elsewhere | Springs home, no penalty |
+| Drop elsewhere | Springs home and smooths flat, no penalty |
 | Tap | Same as dropping on the tray (also the VoiceOver path) |
 | Win | Decoys fall off one by one under gravity, the sentence wiggles, "Parfait !" slaps on, and the hint turns into Replay and Continue |
 | Replay | Placed words spring home and the decoys drop back in from above |
@@ -56,6 +56,7 @@ StickerFrench/
   Model/
     Lesson.swift                   Lesson struct and sample lessons (data only)
     WordSticker.swift              Sticker, style enum, the drop-in and the fall, line splitting
+    StickerPeel.swift              Which corner peels and how far, and the fold line's geometry
     BoardLayout.swift              Seeded styles, tilts, scatter layout, drop order, decor placement
     Decor.swift                    Non-interactive decoration kinds
     SeededGenerator.swift          SplitMix64, so every board is reproducible
@@ -64,6 +65,7 @@ StickerFrench/
     LessonView.swift               The screen
     StickerView.swift              Puffy sticker recipe: words, symbols, blob characters
     Baked.swift                    Draws a sticker once into a cached bitmap, so it moves smoothly
+    PeelEffect.swift               The peel: the part still stuck, and the flap folded back over it
     StickerLayer.swift             Positions, gestures, shake, wiggle, the drop-in and the gravity fall
     TrayView.swift                 Tray box, dotted spots, flow layout
     TopBar.swift                   Close, progress, counter, prompt header, hint line, buttons
@@ -113,6 +115,15 @@ every style appears equally often. Every sticker is a single line.
   and the sentence reflows snugly in the same spring. The model computes the layout
   (`BoardLayout.sentenceRows`) and reserves the tray's tallest possible height up front, so the
   board never shifts mid-game.
+- **The peel.** Word stickers are wide and short, so a held sticker peels from the end
+  nearest your finger, with a fold line that runs almost top to bottom and leans 8–24° toward
+  the corner under it. The flap folds back across the word instead of flipping up off it.
+  `PeelEffect` clips the sticker at the fold line, then draws the peeled part mirrored over it:
+  the sticker's own outline in its white backing, a little darker where it bends and catching
+  the light just after, with a crisp contact shadow and a short soft one under it. About a
+  seventh of the word lifts (9–24 pt past a 5 pt lead), so even "un" stays readable. The peel
+  springs up quickly (`Motion.peel`) and smooths flat a little more slowly, with no bounce
+  (`Motion.layDown`), wherever the sticker lands.
 - **Ghosts on the sheet.** A peeled-off sticker leaves a dotted ghost where it lived, as
   Duolingo does in its word bank, so you can see where it came from and where a wrong one
   goes back.
@@ -122,8 +133,9 @@ every style appears equally often. Every sticker is a single line.
   into a bitmap (`Baked`, cached per sticker) and the bitmap is what moves. Without that, the
   drop ran at a handful of frames a second. Shadows stay live on top of the bitmap, so the lift
   still animates them. `StickerView` is `Equatable` and value-only, so stickers that aren't
-  moving skip body updates during a drag.
-- **Reduce Motion.** No drop, fall, shake, wiggle or velocity tilt. Moves become quick,
+  moving skip body updates during a drag. The peel reuses the same bitmap for the part still
+  stuck and for the flap, so peeling draws no extra stickers.
+- **Reduce Motion.** No drop, fall, shake, wiggle, peel or velocity tilt. Moves become quick,
   critically damped snaps and the win state fades in.
 - **Accessibility.** Each word is a button whose activation drops it on the tray. VoiceOver
   announces correct and wrong drops, and the solution. The tray reports its contents. UI text

@@ -6,6 +6,10 @@ import SwiftUI
 enum Motion {
     /// Sticker peels off the sheet on touch-down.
     static let lift = Animation.spring(response: 0.22, dampingFraction: 0.62)
+    /// A corner peeling up under the finger, and peeling further as the finger pulls.
+    static let peel = Animation.spring(response: 0.24, dampingFraction: 0.68)
+    /// A peeled sticker smoothing flat again where it lands. No bounce: it's pressed down.
+    static let layDown = Animation.spring(response: 0.36, dampingFraction: 0.84)
     /// Drag tilt relaxing back to zero when the finger stops.
     static let settle = Animation.spring(response: 0.26, dampingFraction: 0.78)
     /// Correct word snapping into its slot, with a little overshoot.

@@ -62,7 +62,7 @@ private struct BoardSticker: View {
         let fall = (state.fall.map { $0.displacement(at: fallTime ?? 0) }) ?? (dx: 0, dy: 0, spin: 0)
         let drop = state.drop?.pose(at: dropTime ?? 0) ?? DropPose()
 
-        StickerView(text: sticker.text, style: sticker.style, variant: sticker.variant, lifted: state.isLifted)
+        StickerView(text: sticker.text, style: sticker.style, variant: sticker.variant, lifted: state.isLifted, peel: state.peel)
             .equatable()
             .onGeometryChange(for: CGSize.self) { proxy in
                 proxy.size
@@ -152,7 +152,7 @@ private struct BoardSticker: View {
                 touching = true
             }
             .onChanged { value in
-                model.dragChanged(id, translation: value.translation, velocity: value.velocity)
+                model.dragChanged(id, translation: value.translation, velocity: value.velocity, startLocation: value.startLocation)
             }
             .onEnded { value in
                 model.dragEnded(id, translation: value.translation)
