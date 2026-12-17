@@ -8,7 +8,9 @@ struct ParfaitOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let board = model.boardFrame
+        // The board runs to the bottom of the screen; keep clear of Replay and Continue there.
+        let full = model.boardFrame
+        let board = CGRect(x: full.minX, y: full.minY, width: full.width, height: max(0, full.height - 120))
         let shown = model.showParfait
 
         ParfaitCollage(

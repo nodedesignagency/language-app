@@ -54,20 +54,6 @@ extension View {
     }
 }
 
-/// A capsule outlined in round dots.
-struct DottedCapsule: View {
-    var fill: Color
-    var dots: Color
-
-    var body: some View {
-        Capsule()
-            .fill(fill)
-            .overlay {
-                Capsule().strokeBorder(dots, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [0.1, 6]))
-            }
-    }
-}
-
 /// A row of round dots, the dotted underline under a word still to come.
 struct DottedLine: View {
     var color: Color

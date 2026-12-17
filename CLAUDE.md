@@ -19,8 +19,12 @@
 - **Stickers:** puffy letters, an outline of the same hue, a thin white rim, always one line.
 - **Tray:** the sentence is built word after word. Words still to come are identical
   placeholders that never hint at which word goes where.
-- **Motion:** springs for UI. Things that fall (the entrance drop, decoys falling off) use
-  gravity, matched to the owner's reference video. Respect Reduce Motion.
+- **Motion:** springs for UI. The board is a physics pile: stickers rain down and pile up at the
+  bottom like the owner's reference video (`PhysicsWorld`). Respect Reduce Motion.
+- **No instruction hint.** The owner asked to hide "Press, drag and drop". Feedback after an
+  answer sits under the tray; Replay and Continue sit at the bottom once solved.
+- **Smoothness:** stickers are drawn once into bitmaps (`Baked`). Never draw puffy stickers live
+  in anything that moves every frame: that ran at 4–10 fps.
 - **Change only what's asked.** When the owner asks for an animation, animate the existing
   layout and stickers. Don't redesign the board, the sticker look or the layout along the way.
 

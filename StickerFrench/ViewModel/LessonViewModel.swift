@@ -5,12 +5,18 @@ import Observation
 import SwiftUI
 
 /// Everything one sentence-builder screen needs: which words are placed, what is being
-/// dragged, what the hint pill says, and where things sit on screen.
+/// dragged, what the feedback line says, and where every piece on the board is.
+///
+/// The board is a real pile. Words and decorations rain down from above the screen when the
+/// lesson opens, then land, tumble and settle at the bottom in a small physics world
+/// (`PhysicsWorld`). Lift a sticker and it leaves the world, so the ones resting on it fall into
+/// the gap; let go anywhere but the tray and it drops back in from where you let go.
 ///
 /// Geometry lives in the `.lesson` coordinate space. Views report the board, tray and sticker
-/// frames; the model scatters the stickers, lays out the tray's sentence, and hands back one `StickerRenderState`
-/// per sticker. Visual state changes happen inside a single `withAnimation` per event, so a
-/// drag's 1:1 tracking never picks up a spring by accident.
+/// frames; the model builds the world, lays out the tray's sentence, and hands back one render
+/// state per piece. Visual state changes happen inside a single `withAnimation` per event, and
+/// anything the physics or a finger moves carries a flag that strips animation from its
+/// position, so neither ever picks up a spring by accident.
 @MainActor
 @Observable
 final class LessonViewModel {
@@ -37,9 +43,19 @@ final class LessonViewModel {
         case solved
     }
 
+    /// A sticker off the board: where it was in the pile, and how far it has moved since.
+    struct Hold: Equatable {
+        var origin: Pose
+        var translation: CGSize = .zero
+
+        var center: CGPoint {
+            CGPoint(x: origin.center.x + translation.width, y: origin.center.y + translation.height)
+        }
+    }
+
     struct Drag: Equatable {
         let id: WordSticker.ID
-        var translation: CGSize = .zero
+        var hold: Hold
         /// Degrees, from horizontal drag velocity: the paper swings a little.
         var tilt: Double = 0
         var startedAt: Date = .now
@@ -69,17 +85,23 @@ final class LessonViewModel {
     static let tapSlop: CGFloat = 10
     static let tapMaxDuration: TimeInterval = 0.35
     static let trayHitMargin: CGFloat = 14
-    /// Inset from a sticker's frame to its visible outline, for the ghost it leaves on the sheet.
-    static let ghostInset: CGFloat = 5
-    /// Dropping pieces appear centered this far above the lesson space: above the status bar,
-    /// out of sight.
-    static let dropTop: CGFloat = -110
+    /// Pieces appear this far above the top of the lesson space: above the status bar, out of sight.
+    static let spawnTop: CGFloat = -110
+    /// The pile's walls sit this far in from the board's sides.
+    static let wallInset: CGFloat = 8
+    /// The pile's floor sits this far above the bottom of the board (the bottom of the screen).
+    static let floorInset: CGFloat = 12
+    /// Past this tilt a soft spring turns a word back toward level. Words still lean on each
+    /// other, but settle within about 25°, so they stay readable.
+    static let wordUprightLimit = 12.0
+    static let decorUprightLimit = 30.0
 
     // MARK: - Content
 
     let lesson: Lesson
     let stickers: [WordSticker]
-    let fallParams: [WordSticker.ID: FallParams]
+    let decor: [DecorItem]
+    let fallParams: [String: FallParams]
     let playsEntrance: Bool
 
     // MARK: - Game state
@@ -87,7 +109,7 @@ final class LessonViewModel {
     private(set) var placedIDs: Set<WordSticker.ID> = []
     private(set) var phase: Phase = .playing
     private(set) var feedback: Feedback = .instructions
-    /// Bumps on every feedback change, to pop the hint pill.
+    /// Bumps on every feedback change, to swap the feedback line in.
     private(set) var feedbackCount = 0
     private(set) var trayMood: TrayMood = .idle
 
@@ -95,25 +117,35 @@ final class LessonViewModel {
 
     private(set) var drag: Drag?
     private(set) var liftedIDs: Set<WordSticker.ID> = []
-    /// Wrong stickers shaking where they were dropped, before they spring home.
-    private(set) var rejections: [WordSticker.ID: CGSize] = [:]
+    /// Wrong stickers shaking where they were dropped, before they're tossed back on the pile.
+    private(set) var rejections: [WordSticker.ID: Hold] = [:]
     private(set) var shakeCounts: [WordSticker.ID: Int] = [:]
     /// The last sticker touched stays on top while it travels.
     private(set) var topID: WordSticker.ID?
 
-    // MARK: - Entrance
+    // MARK: - Board
 
-    /// When the stickers started dropping in. Nil once every one has landed.
-    private(set) var dropStart: Date?
-    /// Each dropping piece's fall, keyed by sticker id or `DecorPlacement.dropID`.
-    private(set) var dropIns: [String: DropIn] = [:]
-    /// Stacking order on the board: the drop goes bottom to top, so a sticker that lands later
-    /// lands on top of its neighbours.
-    private(set) var stackOrder: [WordSticker.ID: Double] = [:]
+    /// True while the pile is moving: the board's timeline ticks and steps the world.
+    private(set) var isSimulating = false
+    /// Where everything came to rest. Read while the world sleeps.
+    private(set) var restPoses: [String: Pose] = [:]
+    /// Stacking order: later drops land on top.
+    private(set) var dropOrder: [String: Double] = [:]
+
+    private let world = PhysicsWorld()
+    @ObservationIgnored private var spawnPoses: [String: Pose] = [:]
+    /// Where each word's vinyl sits inside its frame. The physics body is the vinyl, so
+    /// neighbours in the pile touch rim to rim.
+    @ObservationIgnored private var inkRects: [String: CGRect] = [:]
+    @ObservationIgnored private var dropCount: UInt64 = 0
+    @ObservationIgnored private var nextZ = 0.0
+    @ObservationIgnored private var toss: SeededGenerator
 
     // MARK: - Celebration
 
     private(set) var fallStart: Date?
+    /// Where each decoy and decoration was when the pile broke up.
+    private(set) var fallOrigins: [String: Pose] = [:]
     private(set) var decoysHidden = false
     private(set) var showParfait = false
     private(set) var celebrateCount = 0
@@ -130,8 +162,6 @@ final class LessonViewModel {
     private(set) var boardFrame: CGRect = .zero
     private(set) var trayFrame: CGRect = .zero
     private(set) var stickerSizes: [WordSticker.ID: CGSize] = [:]
-    private(set) var homes: [WordSticker.ID: CGPoint] = [:]
-    private(set) var decorPlacements: [DecorPlacement] = []
     private(set) var boardScale: CGFloat = 1
     private(set) var isLaidOut = false
 
@@ -141,16 +171,17 @@ final class LessonViewModel {
     @ObservationIgnored private var tiltRelaxTask: Task<Void, Never>?
     @ObservationIgnored private var revealTask: Task<Void, Never>?
     @ObservationIgnored private var celebrationTask: Task<Void, Never>?
-    @ObservationIgnored private var dropTask: Task<Void, Never>?
-    @ObservationIgnored private var dropRun: UInt64 = 0
     @ObservationIgnored private var rejectTasks: [WordSticker.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var pendingPreviewDrag: (id: WordSticker.ID, progress: CGFloat)?
 
     init(lesson: Lesson, playsEntrance: Bool = true) {
         self.lesson = lesson
         self.stickers = BoardLayout.makeStickers(for: lesson)
-        self.fallParams = BoardLayout.fallParams(for: stickers, seed: lesson.seed)
+        self.decor = BoardLayout.decor(icon: lesson.icon)
+        let falling = stickers.filter { !$0.isTarget }.map(\.id) + decor.map(\.id)
+        self.fallParams = BoardLayout.fallParams(for: falling, seed: lesson.seed)
         self.playsEntrance = playsEntrance
+        self.toss = SeededGenerator(seed: lesson.seed &+ 0x7055)
     }
 
     // MARK: - Derived
@@ -158,6 +189,11 @@ final class LessonViewModel {
     var placedCount: Int { placedIDs.count }
     var targetCount: Int { lesson.targets.count }
     var trayLift: TrayLift { trayMood == .hovering ? .hovering : .none }
+
+    /// The board's clock runs while the pile moves or the decoys are falling off.
+    var isTicking: Bool {
+        isSimulating || (fallStart != nil && phase != .solved)
+    }
 
     /// The sentence is built word after word: this is the blank the next word goes into.
     var nextSlot: Int? {
@@ -219,28 +255,67 @@ final class LessonViewModel {
         .joined(separator: ", ")
     }
 
-    func renderState(at index: Int) -> StickerRenderState {
+    // MARK: - Frames
+
+    /// Where every piece on the board is at `date`. While the pile is moving this steps the
+    /// world up to `date` first. The board's timeline calls it every frame; the world isn't
+    /// observed, so stepping it here invalidates nothing.
+    func boardPoses(at date: Date) -> [String: Pose] {
+        guard isSimulating else { return restPoses }
+        world.advance(toClock: date.timeIntervalSinceReferenceDate)
+        return worldPoses
+    }
+
+    /// After each frame: once the pile has come to rest, stop the clock.
+    func frameDidRender() {
+        guard isSimulating, world.isAsleep else { return }
+        restPoses = worldPoses
+        isSimulating = false
+    }
+
+    func renderState(at index: Int, poses: [String: Pose]) -> StickerRenderState {
         let sticker = stickers[index]
         let id = sticker.id
         let isPlaced = placedIDs.contains(id)
         let isDragging = drag?.id == id
         let isLifted = liftedIDs.contains(id)
 
-        var center = homes[id] ?? .zero
-        var scale = boardScale
-        var baseTilt = sticker.homeTilt
+        var center = CGPoint.zero
+        var offset = CGSize.zero
+        var angle = 0.0
+        var scale = isLifted ? boardScale * Self.liftScale : boardScale
         var lift = TrayLift.none
+        var isPhysical = false
+        var isOnScreen = true
+        var fall: FallParams?
+
         if isPlaced, let slot = sticker.slot, let slotPoint = slotCenter(slot) {
             lift = trayLift
             center = slotPoint
             scale = Self.trayScale * lift.scale
-            baseTilt = sticker.slotTilt
-        } else if isLifted {
-            scale = boardScale * Self.liftScale
-            baseTilt = 0
+            angle = sticker.slotTilt
+        } else if isDragging, let drag {
+            center = drag.hold.origin.center
+            offset = drag.hold.translation
+            angle = drag.tilt
+        } else if let hold = rejections[id] {
+            center = hold.origin.center
+            offset = hold.translation
+        } else if let origin = fallOrigins[id] {
+            center = origin.center
+            angle = origin.angle
+            fall = fallParams[id]
+        } else if let pose = poses[id] {
+            center = pose.center
+            angle = pose.angle
+            isPhysical = true
+        } else {
+            // Still waiting to drop.
+            let spawn = spawnPoses[id]
+            center = spawn?.center ?? .zero
+            angle = spawn?.angle ?? 0
+            isOnScreen = false
         }
-
-        let offset: CGSize = if isDragging, let drag { drag.translation } else { rejections[id] ?? .zero }
 
         let z: Double = if isDragging {
             1000
@@ -251,43 +326,68 @@ final class LessonViewModel {
         } else if topID == id {
             500
         } else {
-            stackOrder[id] ?? Double(index)
+            dropOrder[id] ?? Double(index)
         }
 
-        let isVisible = isLaidOut && (sticker.isTarget || !decoysHidden)
-        let size = stickerSizes[id] ?? .zero
-        // The sticker's visible outline, minus the invisible margin its frame carries.
-        let ghostSize = CGSize(
-            width: max(0, size.width * boardScale - Self.ghostInset * 2),
-            height: max(0, size.height * boardScale - Self.ghostInset * 2)
-        )
-        let isAway = isPlaced || isDragging || rejections[id] != nil
+        let isVisible = isLaidOut && isOnScreen && (sticker.isTarget || !decoysHidden)
         let canTouch = isVisible && phase == .playing && !isPlaced && rejections[id] == nil
+            && (isPhysical || isDragging)
+        let isLive = isPhysical && !reduceMotion
 
         return StickerRenderState(
             sticker: sticker,
             center: center,
             offset: offset,
             scale: scale,
-            baseTilt: baseTilt,
-            dragTilt: isDragging ? (drag?.tilt ?? 0) : 0,
+            angle: angle,
             z: z,
             isLifted: isLifted,
             isDragging: isDragging,
             isVisible: isVisible,
             isInteractive: canTouch,
             isAccessible: isVisible && !isPlaced && phase == .playing,
+            positionIsLive: isDragging || isLive,
+            angleIsLive: isLive,
             shakeCount: shakeCounts[id] ?? 0,
             wiggleCount: sticker.isTarget ? celebrateCount : 0,
             wiggleDelay: Double(sticker.slot ?? 0) * 0.07,
-            entranceDelay: Double(index) * 0.03,
-            drop: dropStart == nil ? nil : dropIns[id],
             trayLift: lift,
-            fall: fallParams[id],
-            home: homes[id] ?? .zero,
-            ghostSize: ghostSize,
-            showsGhost: isLaidOut && phase == .playing && isAway
+            fall: fall
         )
+    }
+
+    func decorStates(poses: [String: Pose]) -> [DecorRenderState] {
+        decor.enumerated().map { index, item in
+            var center = CGPoint.zero
+            var angle = 0.0
+            var isPhysical = false
+            var isOnScreen = true
+            var fall: FallParams?
+            if let origin = fallOrigins[item.id] {
+                center = origin.center
+                angle = origin.angle
+                fall = fallParams[item.id]
+            } else if let pose = poses[item.id] {
+                center = pose.center
+                angle = pose.angle
+                isPhysical = true
+            } else {
+                let spawn = spawnPoses[item.id]
+                center = spawn?.center ?? .zero
+                angle = spawn?.angle ?? 0
+                isOnScreen = false
+            }
+            return DecorRenderState(
+                item: item,
+                center: center,
+                angle: angle,
+                scale: boardScale,
+                z: dropOrder[item.id] ?? Double(index),
+                isVisible: isLaidOut && isOnScreen && !decoysHidden,
+                isLive: isPhysical && !reduceMotion,
+                fall: fall
+            )
+        }
     }
 
     // MARK: - Gestures
@@ -295,22 +395,22 @@ final class LessonViewModel {
     func dragChanged(_ id: WordSticker.ID, translation: CGSize, velocity: CGSize) {
         if let current = drag, current.isSynthetic {
             pendingPreviewDrag = nil
-            returnHome(current.id)
+            release(current.id, at: current.hold.center, tilt: current.tilt, velocity: .zero)
         }
 
         if drag == nil {
-            guard canPickUp(id) else { return }
+            guard canPickUp(id), let origin = takeFromBoard(id) else { return }
             topID = id
             animate(Motion.lift) {
                 liftedIDs.insert(id)
-                drag = Drag(id: id)
+                drag = Drag(id: id, hold: Hold(origin: origin))
             }
             liftEvents += 1
         }
 
         // A second finger on another sticker is ignored until the first one lets go.
         guard var current = drag, current.id == id else { return }
-        current.translation = translation
+        current.hold.translation = translation
         if !reduceMotion {
             let target = max(-10, min(10, Double(velocity.width) / 110))
             current.tilt += (target - current.tilt) * 0.5
@@ -321,39 +421,39 @@ final class LessonViewModel {
         updateHover()
     }
 
-    func dragEnded(_ id: WordSticker.ID, translation: CGSize) {
+    func dragEnded(_ id: WordSticker.ID, translation: CGSize, velocity: CGSize = .zero) {
         guard let current = drag, current.id == id else { return }
         tiltRelaxTask?.cancel()
 
         let distance = hypot(translation.width, translation.height)
         let isTap = distance < Self.tapSlop && Date.now.timeIntervalSince(current.startedAt) < Self.tapMaxDuration
-        let droppedOnTray = homes[id].map { home in
-            isOverTray(CGPoint(x: home.x + translation.width, y: home.y + translation.height))
-        } ?? false
+        let hold = Hold(origin: current.hold.origin, translation: translation)
 
-        if isTap || droppedOnTray {
-            submit(id, at: translation)
+        if isTap || isOverTray(hold.center) {
+            submit(id, hold: hold)
         } else {
-            returnHome(id)
+            release(id, at: hold.center, tilt: current.tilt, velocity: velocity)
         }
     }
 
-    /// The system cancelled the touch (an alert, a call…). Put the sticker back, no penalty.
+    /// The system cancelled the touch (an alert, a call…). Let go of the sticker, no penalty.
     func dragCancelled(_ id: WordSticker.ID) {
         guard let current = drag, current.id == id, !current.isSynthetic else { return }
         tiltRelaxTask?.cancel()
-        returnHome(id)
+        release(id, at: current.hold.center, tilt: current.tilt, velocity: .zero)
     }
 
     /// VoiceOver activation (and anything else that isn't a drag): same as dropping on the tray.
     func activate(_ id: WordSticker.ID) {
-        guard drag == nil, canPickUp(id) else { return }
+        guard drag == nil, canPickUp(id), let origin = takeFromBoard(id) else { return }
         topID = id
-        submit(id, at: .zero)
+        submit(id, hold: Hold(origin: origin))
     }
 
     // MARK: - Lesson flow
 
+    /// The finished sentence breaks out of the tray and tumbles back onto the board, and the
+    /// decoys and decorations rain down again on top.
     func replay() {
         celebrationTask?.cancel()
         rejectTasks.values.forEach { $0.cancel() }
@@ -361,8 +461,23 @@ final class LessonViewModel {
         tiltRelaxTask?.cancel()
         pendingPreviewDrag = nil
 
-        // Placed words spring home; the fallen decoys drop back in from above the screen.
-        startDrop(only: Set(stickers.filter { !$0.isTarget }.map(\.id)), startDelay: 0.12)
+        let fromTray: [(id: WordSticker.ID, pose: Pose)] = stickers.compactMap { sticker in
+            guard placedIDs.contains(sticker.id), let slot = sticker.slot, let point = slotCenter(slot) else { return nil }
+            return (sticker.id, Pose(center: point, angle: sticker.slotTilt))
+        }
+
+        world.removeAllPieces()
+        for (id, pose) in fromTray {
+            var body = makeBody(id, center: pose.center, degrees: pose.angle)
+            body.velocity = Vec2(toss.double(in: 30...110) * toss.sign(), -toss.double(in: 220...360))
+            body.angularVelocity = toss.double(in: 1.5...3.5) * toss.sign()
+            world.add(body)
+            dropOrder[id] = nextZ
+            nextZ += 1
+        }
+        let tossed = Set(fromTray.map(\.id))
+        scheduleDrop(allPieceIDs.filter { !tossed.contains($0) }, startDelay: 0.25)
+
         animate(Motion.returnHome) {
             placedIDs = []
             liftedIDs = []
@@ -370,11 +485,13 @@ final class LessonViewModel {
             drag = nil
             topID = nil
             fallStart = nil
+            fallOrigins = [:]
             decoysHidden = false
             showParfait = false
             trayMood = .idle
             phase = .playing
         }
+        resolveWorld()
         setFeedback(.instructions)
     }
 
@@ -395,32 +512,82 @@ final class LessonViewModel {
     func updateSize(_ id: WordSticker.ID, _ size: CGSize) {
         guard stickerSizes[id] != size else { return }
         stickerSizes[id] = size
+        if let sticker = stickers.first(where: { $0.id == id }) {
+            inkRects[id] = WordSticker.inkRect(for: sticker.text, frame: size)
+        }
         relayout()
+    }
+
+    // MARK: - Private: picking up and letting go
+
+    private func canPickUp(_ id: WordSticker.ID) -> Bool {
+        phase == .playing && isLaidOut && !placedIDs.contains(id) && rejections[id] == nil && world.contains(id)
+    }
+
+    /// Lifts a piece out of the pile and returns where it was. Whatever rested on it falls.
+    private func takeFromBoard(_ id: String) -> Pose? {
+        guard let pose = world.remove(id) else { return nil }
+        resolveWorld()
+        return viewPose(id, body: pose)
+    }
+
+    /// Lets go of a sticker anywhere but the tray: it drops back into the pile from there,
+    /// carrying some of the finger's speed.
+    private func release(_ id: WordSticker.ID, at center: CGPoint, tilt: Double, velocity: CGSize) {
+        var body = makeBody(id, center: center, degrees: tilt)
+        let vx = Double(velocity.width) * 0.5, vy = Double(velocity.height) * 0.5
+        body.velocity = Vec2(min(900, max(-900, vx)), min(1100, max(-650, vy)))
+        body.angularVelocity = min(3, max(-3, vx / 450))
+        world.add(body)
+        resolveWorld()
+        animate(Motion.returnHome) {
+            if drag?.id == id { drag = nil }
+            liftedIDs.remove(id)
+            if trayMood == .hovering { trayMood = .idle }
+        }
+    }
+
+    /// A wrong word after its shake: flicked up off the tray, it tumbles back onto the pile.
+    private func tossBack(_ id: WordSticker.ID, from center: CGPoint) {
+        var body = makeBody(id, center: center, degrees: 0)
+        body.velocity = Vec2(toss.double(in: 40...120) * toss.sign(), -toss.double(in: 240...340))
+        body.angularVelocity = toss.double(in: 2...4) * toss.sign()
+        world.add(body)
+        resolveWorld()
+        animate(Motion.returnHome) {
+            rejections[id] = nil
+            liftedIDs.remove(id)
+        }
+    }
+
+    /// After any change to the pile: let it move. Under Reduce Motion, work out where it comes
+    /// to rest and snap there instead.
+    private func resolveWorld() {
+        if reduceMotion {
+            world.settle()
+            withAnimation(Motion.snap) {
+                restPoses = worldPoses
+            }
+            isSimulating = false
+        } else {
+            world.wake()
+            isSimulating = true
+        }
     }
 
     // MARK: - Private: drop outcomes
 
-    private func canPickUp(_ id: WordSticker.ID) -> Bool {
-        phase == .playing && isLaidOut && !placedIDs.contains(id) && rejections[id] == nil && !isDropping(id)
-    }
-
-    /// Still falling or landing: it can't be picked up yet.
-    private func isDropping(_ id: WordSticker.ID) -> Bool {
-        guard let dropStart, let drop = dropIns[id] else { return false }
-        return Date.now.timeIntervalSince(dropStart) < drop.end
-    }
-
-    private func submit(_ id: WordSticker.ID, at translation: CGSize) {
+    private func submit(_ id: WordSticker.ID, hold: Hold) {
         guard let sticker = stickers.first(where: { $0.id == id }) else { return }
         if let slot = sticker.slot {
             if slot == nextSlot {
                 place(sticker)
             } else {
                 // Right word, wrong moment: the sentence goes word after word.
-                reject(sticker, at: translation, reason: notYetReason(for: sticker))
+                reject(sticker, hold: hold, reason: notYetReason(for: sticker))
             }
         } else {
-            reject(sticker, at: translation, reason: sticker.reason ?? "Not this one.")
+            reject(sticker, hold: hold, reason: sticker.reason ?? "Not this one.")
         }
     }
 
@@ -447,13 +614,13 @@ final class LessonViewModel {
         if remaining == 0 { celebrate() }
     }
 
-    private func reject(_ sticker: WordSticker, at translation: CGSize, reason: String) {
+    private func reject(_ sticker: WordSticker, hold: Hold, reason: String) {
         let id = sticker.id
 
         // Stays where it was dropped, still lifted, while it shakes.
         animate(Motion.lift) {
             liftedIDs.insert(id)
-            rejections[id] = translation
+            rejections[id] = hold
             if drag?.id == id { drag = nil }
         }
         trayMood = .error
@@ -465,24 +632,13 @@ final class LessonViewModel {
         rejectTasks[id]?.cancel()
         rejectTasks[id] = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(self?.reduceMotion == true ? 220 : 420))
-            guard let self, !Task.isCancelled else { return }
-            self.animate(Motion.returnHome) {
-                self.rejections[id] = nil
-                self.liftedIDs.remove(id)
-            }
+            guard let self, !Task.isCancelled, let hold = self.rejections[id] else { return }
+            self.tossBack(id, from: hold.center)
             if self.trayMood == .error {
                 self.trayMood = .idle
                 self.updateHover()
             }
             self.rejectTasks[id] = nil
-        }
-    }
-
-    private func returnHome(_ id: WordSticker.ID) {
-        animate(Motion.returnHome) {
-            if drag?.id == id { drag = nil }
-            liftedIDs.remove(id)
-            if trayMood == .hovering { trayMood = .idle }
         }
     }
 
@@ -496,16 +652,17 @@ final class LessonViewModel {
         }
     }
 
-    /// Decoys fall off one by one, the sentence wiggles, then "Parfait !" slaps on.
+    /// The pile breaks up and falls off the screen, the sentence wiggles, then "Parfait !"
+    /// slaps on.
     private func runCelebration() async {
         let quick = reduceMotion
 
         try? await Task.sleep(for: .milliseconds(quick ? 120 : 300))
         guard !Task.isCancelled else { return }
         if quick {
-            decoysHidden = true // each sticker fades with its own quick spring
+            decoysHidden = true // each piece fades with its own quick spring
         } else {
-            fallStart = .now
+            breakUpPile()
         }
 
         try? await Task.sleep(for: .milliseconds(quick ? 60 : 160))
@@ -528,6 +685,17 @@ final class LessonViewModel {
         phase = .solved
     }
 
+    /// Everything left on the board hops and falls off the bottom of the screen.
+    private func breakUpPile() {
+        // The world is wherever the last frame drew it, moving or not.
+        let origins = worldPoses
+        world.removeAllPieces()
+        isSimulating = false
+        restPoses = [:]
+        fallOrigins = origins
+        fallStart = .now
+    }
+
     // MARK: - Private: hover & tilt
 
     private func isOverTray(_ point: CGPoint) -> Bool {
@@ -537,10 +705,7 @@ final class LessonViewModel {
     /// The tray animates its own mood changes, so this never mixes a spring into the drag.
     private func updateHover() {
         guard trayMood != .error, trayMood != .solved else { return }
-        var over = false
-        if let drag, let home = homes[drag.id] {
-            over = isOverTray(CGPoint(x: home.x + drag.translation.width, y: home.y + drag.translation.height))
-        }
+        let over = drag.map { isOverTray($0.hold.center) } ?? false
         let mood: TrayMood = over ? .hovering : .idle
         if mood != trayMood { trayMood = mood }
     }
@@ -557,7 +722,7 @@ final class LessonViewModel {
         }
     }
 
-    // MARK: - Private: layout
+    // MARK: - Private: layout and the world
 
     private func slotCenter(_ slot: Int) -> CGPoint? {
         let rects = slotRects
@@ -572,102 +737,152 @@ final class LessonViewModel {
         )
     }
 
+    private var allPieceIDs: [String] {
+        stickers.map(\.id) + decor.map(\.id)
+    }
+
+    /// The pile's floor is just above the bottom of the board; its walls are just in from the sides.
+    private var physicsBounds: CGRect {
+        CGRect(
+            x: boardFrame.minX + Self.wallInset,
+            y: boardFrame.minY,
+            width: max(40, boardFrame.width - Self.wallInset * 2),
+            height: max(40, boardFrame.height - Self.floorInset)
+        )
+    }
+
+    /// A piece's physics size: its vinyl, on screen.
+    private func collisionSize(_ id: String) -> CGSize {
+        if let item = decor.first(where: { $0.id == id }) {
+            let size = item.kind.inkSize
+            return CGSize(width: size.width * boardScale, height: size.height * boardScale)
+        }
+        let ink = inkRects[id] ?? CGRect(x: 0, y: 0, width: 80, height: 40)
+        return CGSize(width: ink.width * boardScale, height: ink.height * boardScale)
+    }
+
+    /// How far a word's vinyl sits below its frame's center, on screen. Decorations are centered.
+    private func inkDrop(_ id: String) -> CGFloat {
+        guard let ink = inkRects[id], let size = stickerSizes[id] else { return 0 }
+        return (ink.midY - size.height / 2) * boardScale
+    }
+
+    /// The physics tracks the vinyl; the view places the frame. Converts a body's pose to the
+    /// sticker's.
+    private func viewPose(_ id: String, body: Pose) -> Pose {
+        let d = Double(inkDrop(id))
+        let radians = body.angle * .pi / 180
+        return Pose(
+            center: CGPoint(x: Double(body.center.x) + d * sin(radians), y: Double(body.center.y) - d * cos(radians)),
+            angle: body.angle
+        )
+    }
+
+    /// Where the body goes for a sticker drawn at `center`, turned `degrees`.
+    private func bodyCenter(_ id: String, view center: CGPoint, degrees: Double) -> CGPoint {
+        let d = Double(inkDrop(id))
+        let radians = degrees * .pi / 180
+        return CGPoint(x: Double(center.x) - d * sin(radians), y: Double(center.y) + d * cos(radians))
+    }
+
+    /// Every piece in the world, as the views place them.
+    private var worldPoses: [String: Pose] {
+        var poses = world.poses
+        for (id, pose) in poses {
+            poses[id] = viewPose(id, body: pose)
+        }
+        return poses
+    }
+
+    /// A body for a piece drawn at `center` (view coordinates).
+    private func makeBody(_ id: String, center: CGPoint, degrees: Double) -> PhysicsBody {
+        let position = bodyCenter(id, view: center, degrees: degrees)
+        var body = PhysicsBody(id: id, size: collisionSize(id), center: position, degrees: degrees)
+        let isDecor = decor.contains { $0.id == id }
+        body.uprightLimit = (isDecor ? Self.decorUprightLimit : Self.wordUprightLimit) * .pi / 180
+        return body
+    }
+
+    /// Schedules pieces to rain down from above the screen, staggered.
+    private func scheduleDrop(_ ids: [String], startDelay: Double) {
+        let tuning = world.tuning
+        let plan = BoardLayout.dropPlan(
+            ids.map { BoardLayout.DropItem(id: $0, size: collisionSize($0)) },
+            in: physicsBounds,
+            top: Self.spawnTop,
+            gravity: tuning.gravity,
+            entrySpeed: tuning.entrySpeed,
+            seed: lesson.seed &+ dropCount,
+            startDelay: startDelay
+        )
+        dropCount += 1
+        for spawn in plan {
+            let pose = viewPose(spawn.id, body: Pose(center: spawn.center, angle: spawn.angle))
+            var body = makeBody(spawn.id, center: pose.center, degrees: pose.angle)
+            body.velocity = Vec2(spawn.velocity)
+            body.angularVelocity = spawn.spin
+            world.add(body, after: spawn.delay)
+            spawnPoses[spawn.id] = pose
+            dropOrder[spawn.id] = nextZ
+            nextZ += 1
+        }
+    }
+
     private func relayout() {
         guard boardFrame.width > 40, boardFrame.height > 40,
               stickerSizes.count == stickers.count
         else { return }
 
-        let decor = BoardLayout.decor(board: boardFrame, seed: lesson.seed, icon: lesson.icon)
-        let stickerArea = stickers.reduce(CGFloat(0)) { total, sticker in
-            let size = stickerSizes[sticker.id] ?? .zero
-            return total + size.width * size.height
+        let pieceArea = stickers.reduce(CGFloat(0)) { total, sticker in
+            let ink = inkRects[sticker.id] ?? .zero
+            return total + ink.width * ink.height
+        } + decor.reduce(CGFloat(0)) { total, item in
+            total + item.kind.inkSize.width * item.kind.inkSize.height
         }
-        let scale = BoardLayout.fitScale(
-            stickerArea: stickerArea,
-            boardArea: boardFrame.width * boardFrame.height
-        )
-        let items = stickers.map { sticker in
-            let size = stickerSizes[sticker.id] ?? .zero
-            return BoardLayout.Item(
-                id: sticker.id,
-                size: CGSize(width: size.width * scale, height: size.height * scale),
-                tilt: sticker.homeTilt
-            )
-        }
-        let newHomes = BoardLayout.scatter(
-            items,
-            in: boardFrame.insetBy(dx: 4, dy: 2),
-            avoiding: decor.filter(\.isObstacle).map(\.frame),
-            seed: lesson.seed
-        )
-
-        // Lower on the board means earlier in the drop, so further down the stack.
-        let bottomFirst = newHomes.sorted { $0.value.y == $1.value.y ? $0.key < $1.key : $0.value.y > $1.value.y }
-        stackOrder = Dictionary(uniqueKeysWithValues: bottomFirst.enumerated().map { ($1.key, Double($0)) })
+        let scale = BoardLayout.fitScale(pieceArea: pieceArea, boardArea: boardFrame.width * boardFrame.height)
 
         if isLaidOut {
-            // e.g. Dynamic Type changed the header height: glide to the new spots.
-            animate(Motion.returnHome) {
-                homes = newHomes
-                boardScale = scale
-                decorPlacements = decor
+            // e.g. Dynamic Type changed the header height: move the floor, resize, let it settle.
+            if abs(scale - boardScale) > 0.005 {
+                animate(Motion.returnHome) { boardScale = scale }
             }
+            world.setBounds(physicsBounds)
+            for id in allPieceIDs where world.contains(id) {
+                world.resize(id, to: collisionSize(id))
+            }
+            resolveWorld()
+            applyPreviewDragIfNeeded()
         } else {
-            homes = newHomes
             boardScale = scale
-            decorPlacements = decor
             scheduleReveal()
         }
-        applyPreviewDragIfNeeded()
     }
 
-    /// Geometry settles over a couple of layout passes; reveal once it has.
+    /// Geometry settles over a couple of layout passes; start the drop once it has.
     private func scheduleReveal() {
         revealTask?.cancel()
         revealTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(80))
             guard let self, !Task.isCancelled else { return }
-            // Every sticker and decoration drops in from above the screen. Under Reduce Motion
-            // (and in previews) they pop or appear in place instead.
-            self.startDrop(only: nil, startDelay: 0.05)
-            self.isLaidOut = true
+            self.startBoard()
         }
     }
 
-    /// Drops pieces in from above the screen onto their spots: `only` these stickers, or
-    /// everything (decorations too) when nil.
-    private func startDrop(only ids: Set<WordSticker.ID>?, startDelay: Double) {
-        guard playsEntrance, !reduceMotion else { return }
+    private func startBoard() {
+        world.removeAllPieces()
+        world.setBounds(physicsBounds)
+        scheduleDrop(allPieceIDs.filter { !placedIDs.contains($0) }, startDelay: 0.05)
 
-        // How tall each piece is on screen at its tilt plus the most it wobbles, so it starts
-        // fully above the screen.
-        func height(_ size: CGSize, _ tilt: Double) -> CGFloat {
-            BoardLayout.rotatedBounds(of: size, degrees: abs(tilt) + 15).height
+        if playsEntrance && !reduceMotion {
+            isSimulating = true
+        } else {
+            // Previews and Reduce Motion: the pile is simply there (fading in, for Reduce Motion).
+            world.settle()
+            restPoses = worldPoses
+            isSimulating = false
         }
-        var spots: [(id: String, center: CGPoint, height: CGFloat)] = stickers.compactMap { sticker in
-            guard ids?.contains(sticker.id) ?? true,
-                  let home = homes[sticker.id],
-                  let size = stickerSizes[sticker.id]
-            else { return nil }
-            let onScreen = CGSize(width: size.width * boardScale, height: size.height * boardScale)
-            return (sticker.id, home, height(onScreen, sticker.homeTilt))
-        }
-        if ids == nil {
-            spots += decorPlacements.map { ($0.dropID, $0.center, height($0.kind.size, $0.tilt)) }
-        }
-
-        dropIns = BoardLayout.dropIns(spots, appearingAt: Self.dropTop, seed: lesson.seed &+ dropRun, startDelay: startDelay)
-        dropRun += 1
-        dropStart = .now
-
-        let end = dropIns.values.map(\.end).max() ?? 0
-        dropTask?.cancel()
-        dropTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(end + 0.05))
-            guard let self, !Task.isCancelled else { return }
-            self.dropStart = nil
-            self.dropIns = [:]
-        }
+        isLaidOut = true
+        applyPreviewDragIfNeeded()
     }
 
     // MARK: - Private: helpers
@@ -687,27 +902,45 @@ final class LessonViewModel {
 
     private func applyPreviewDragIfNeeded() {
         guard let pending = pendingPreviewDrag,
-              let sticker = stickers.first(where: { $0.id == pending.id }),
-              let home = homes[sticker.id],
-              trayFrame.width > 0
+              isLaidOut,
+              trayFrame.width > 0,
+              let sticker = stickers.first(where: { $0.id == pending.id })
         else { return }
+
+        let origin: Pose
+        if let current = drag, current.id == sticker.id {
+            origin = current.hold.origin
+        } else if let pose = world.remove(sticker.id) {
+            origin = viewPose(sticker.id, body: pose)
+            world.settle()
+            restPoses = worldPoses
+            isSimulating = false
+        } else {
+            return
+        }
+
         let target = sticker.slot.flatMap { slotCenter($0) } ?? trayFrame.center
         let translation = CGSize(
-            width: (target.x - home.x) * pending.progress,
-            height: (target.y - home.y) * pending.progress
+            width: (target.x - origin.center.x) * pending.progress,
+            height: (target.y - origin.center.y) * pending.progress
         )
         liftedIDs.insert(sticker.id)
         topID = sticker.id
-        drag = Drag(id: sticker.id, translation: translation, tilt: 7, startedAt: .distantPast, isSynthetic: true)
-        let over = isOverTray(CGPoint(x: home.x + translation.width, y: home.y + translation.height))
-        trayMood = over ? .hovering : .idle
+        drag = Drag(
+            id: sticker.id,
+            hold: Hold(origin: origin, translation: translation),
+            tilt: 7,
+            startedAt: .distantPast,
+            isSynthetic: true
+        )
+        trayMood = isOverTray(drag?.hold.center ?? .zero) ? .hovering : .idle
     }
 }
 
 // MARK: - Render state
 
-/// Everything a board sticker needs to draw itself this frame. Value-only, so SwiftUI can
-/// skip stickers that didn't change while another one is being dragged.
+/// Everything a word sticker needs to draw itself this frame. Value-only, so SwiftUI can
+/// skip stickers that didn't change.
 struct StickerRenderState: Identifiable, Equatable {
     let sticker: WordSticker
     var id: WordSticker.ID { sticker.id }
@@ -715,29 +948,40 @@ struct StickerRenderState: Identifiable, Equatable {
     var center: CGPoint
     var offset: CGSize
     var scale: CGFloat
-    /// Resting or slot tilt, degrees. Zero while lifted.
-    var baseTilt: Double
-    /// Velocity swing while dragging, degrees.
-    var dragTilt: Double
+    /// Degrees: the pile's tilt, the slot tilt, or the drag swing.
+    var angle: Double
     var z: Double
     var isLifted: Bool
     var isDragging: Bool
     var isVisible: Bool
     var isInteractive: Bool
     var isAccessible: Bool
+    /// A finger or the physics moves this frame by frame: never animate its position.
+    var positionIsLive: Bool
+    /// The physics turns it frame by frame: never animate its angle.
+    var angleIsLive: Bool
     var shakeCount: Int
     var wiggleCount: Int
     var wiggleDelay: Double
-    var entranceDelay: Double
-    /// Set while it drops in from above the screen.
-    var drop: DropIn?
     var trayLift: LessonViewModel.TrayLift
+    /// Set while it falls off the board at the end.
     var fall: FallParams?
-    /// Where the sticker lives on the sheet.
-    var home: CGPoint
-    /// Size of the dotted ghost it leaves behind when peeled off (placed, dragged or bouncing back).
-    var ghostSize: CGSize
-    var showsGhost: Bool
+}
+
+/// A decoration sticker's frame on the board.
+struct DecorRenderState: Identifiable, Equatable {
+    let item: DecorItem
+    var id: String { item.id }
+
+    var center: CGPoint
+    /// Degrees.
+    var angle: Double
+    var scale: CGFloat
+    var z: Double
+    var isVisible: Bool
+    /// The physics moves it frame by frame: never animate it.
+    var isLive: Bool
+    var fall: FallParams?
 }
 
 // MARK: - Preview states
@@ -745,7 +989,7 @@ struct StickerRenderState: Identifiable, Equatable {
 #if DEBUG
 extension LessonViewModel {
     /// A board with some words already placed and, optionally, one frozen mid-drag
-    /// `progress` of the way from its home to its slot.
+    /// `progress` of the way from the pile to its slot.
     static func preview(
         _ lesson: Lesson = .coffee,
         placing words: [String] = [],
@@ -767,7 +1011,7 @@ extension LessonViewModel {
         return model
     }
 
-    /// The finished sentence, decoys gone, "Parfait !" on screen.
+    /// The finished sentence, the board cleared, "Parfait !" on screen.
     static func previewSolved(_ lesson: Lesson = .coffee) -> LessonViewModel {
         let model = LessonViewModel(lesson: lesson, playsEntrance: false)
         model.placedIDs = Set(model.stickers.filter(\.isTarget).map(\.id))

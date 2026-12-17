@@ -9,7 +9,7 @@ enum DecorTint: Hashable, Sendable {
     case lavender
 }
 
-/// Faces for the blob characters: the mascot reacts with these, and one sits on the board.
+/// Faces for the blob characters.
 enum BlobMood: Hashable, Sendable {
     /// Eyes closed, content.
     case calm
@@ -21,8 +21,8 @@ enum BlobMood: Hashable, Sendable {
     case love
 }
 
-/// Non-interactive decoration, in the same die-cut style as the words. Never draggable,
-/// hidden from VoiceOver.
+/// Non-interactive decoration, in the same die-cut style as the words. Falls into the pile
+/// like a word, but is never draggable and is hidden from VoiceOver.
 enum DecorKind: Hashable, Sendable {
     /// An SF Symbol cut out with a white border.
     case symbol(String, DecorTint)
@@ -37,25 +37,9 @@ enum DecorKind: Hashable, Sendable {
     }
 }
 
-struct DecorPlacement: Identifiable, Hashable, Sendable {
-    let id: Int
+/// A decoration sticker on the board. It drops into the pile with the words.
+struct DecorItem: Identifiable, Hashable, Sendable {
+    /// Shared with its physics body.
+    let id: String
     let kind: DecorKind
-    /// Center in the lesson coordinate space.
-    let center: CGPoint
-    /// Degrees.
-    let tilt: Double
-    /// Word stickers are laid out around obstacles instead of on top of them.
-    let isObstacle: Bool
-
-    /// Its key in the entrance drop, next to the word stickers' ids.
-    var dropID: String { "decor\(id)" }
-
-    var frame: CGRect {
-        CGRect(
-            x: center.x - kind.size.width / 2,
-            y: center.y - kind.size.height / 2,
-            width: kind.size.width,
-            height: kind.size.height
-        )
-    }
 }

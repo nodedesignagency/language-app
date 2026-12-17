@@ -1,9 +1,10 @@
 # Sticker French: sticker sentence builder
 
 A SwiftUI screen for a language-learning app. You read a sentence in English and build it in
-French by peeling the right word stickers off a scrapbook sheet and dropping them into a tray.
-The stickers drop onto the sheet from above the screen when it opens. Decoys bounce back with
-a one-line explanation of why they're wrong.
+French by picking the right word stickers out of a pile and dropping them into a tray. When it
+opens, the stickers rain down from above the screen and pile up at the bottom, landing on top of
+and beside each other under real physics. Decoys get tossed back onto the pile with a one-line
+explanation of why they're wrong.
 
 SwiftUI, iOS 17+, no third-party dependencies.
 
@@ -37,16 +38,16 @@ current one.
 
 | Action | What happens |
 | --- | --- |
-| Open | Stickers and decorations drop in from above the screen one after another, lowest spots first, fall under gravity and land on their spots with a small hop while their tilt settles. They can be picked up once they're still |
-| Press | The sticker lifts: scales to 1.1, straightens to 0°, the shadow deepens, light haptic |
+| Open | Stickers and decorations rain down from above the screen in loose waves, land, tumble and settle into a pile at the bottom of the screen. A sticker can be picked up as soon as it has landed |
+| Press | The sticker lifts out of the pile: scales to 1.1, straightens to 0°, the shadow deepens, light haptic. Whatever rested on it falls into the gap |
 | Drag | Follows the finger 1:1 and swings a few degrees with horizontal velocity |
 | Over the tray | The tray glows blue and lifts; placed stickers ride along |
 | Correct drop | The next word in the sentence springs into the next blank with a little overshoot, success haptic |
-| Wrong drop | Shakes, the tray flashes red, the sticker springs back to its spot, error haptic. A decoy shows its "why" line; a right word too early says what comes first |
-| Drop elsewhere | Springs home, no penalty |
+| Wrong drop | Shakes, the tray flashes red, then the sticker is flicked off the tray and tumbles back onto the pile, error haptic. A decoy shows its "why" line under the tray; a right word too early says what comes first |
+| Drop elsewhere | Falls back into the pile from where you let go, carrying a little of your fling, no penalty |
 | Tap | Same as dropping on the tray (also the VoiceOver path) |
-| Win | Decoys fall off one by one under gravity, the sentence wiggles, "Parfait !" slaps on, and the hint turns into Replay and Continue |
-| Replay | Placed words spring home and the decoys drop back in from above |
+| Win | The pile breaks up and falls off the bottom of the screen, the sentence wiggles, "Parfait !" slaps on, and Replay and Continue appear at the bottom |
+| Replay | The sentence is knocked out of the tray and tumbles down, and everything else rains down again on top |
 
 ## Structure
 
@@ -55,8 +56,10 @@ StickerFrench/
   App/StickerFrenchApp.swift       App entry and demo lesson flow
   Model/
     Lesson.swift                   Lesson struct and sample lessons (data only)
-    WordSticker.swift              Sticker, style enum, the drop-in and the fall, line splitting
-    BoardLayout.swift              Seeded styles, tilts, scatter layout, drop order, decor placement
+    WordSticker.swift              Sticker, style enum, the fall at the end
+    StickerPhysics.swift           The pile's rigid-body world (a Box2D-Lite port) and poses
+    StickerShape.swift             Puffy metrics, and where each sticker's vinyl sits in its frame
+    BoardLayout.swift              Seeded styles and tilts, the drop plan, decorations, tray rows
     Decor.swift                    Non-interactive decoration kinds
     SeededGenerator.swift          SplitMix64, so every board is reproducible
   ViewModel/LessonViewModel.swift  Placed state, drag state, feedback and the win sequence
@@ -64,10 +67,10 @@ StickerFrench/
     LessonView.swift               The screen
     StickerView.swift              Puffy sticker recipe: words, symbols, blob characters
     Baked.swift                    Draws a sticker once into a cached bitmap, so it moves smoothly
-    StickerLayer.swift             Positions, gestures, shake, wiggle, the drop-in and the gravity fall
+    StickerLayer.swift             The board: physics poses, gestures, shake, wiggle and the fall
     TrayView.swift                 Tray box, dotted spots, flow layout
-    TopBar.swift                   Close + instruction bar, prompt header, hint line, buttons
-    DecorLayer.swift               Decoration stickers (they drop in too), paper background
+    TopBar.swift                   Close + instruction bar, prompt header, feedback line, buttons
+    DecorLayer.swift               Decoration stickers (they join the pile), paper background
     ParfaitSticker.swift           The win collage
     Shapes.swift                   Sparkle, blob, heart
   Support/                         SF Pro Rounded helpers, palette, spring constants
@@ -99,23 +102,23 @@ every style appears equally often. Every sticker is a single line.
   positions in one `.lesson` coordinate space, so each move is one continuous spring. Slots
   report their frames from inside the tray's lift transform, and the model applies the same
   lift to placed stickers, so they move with the tray.
-- **Springs, plus gravity for falls.** UI springs are in `Support/Motion.swift`. Things that
-  fall are real ballistics driven by `TimelineView` rather than tweens: the entrance drop
-  (`DropIn`, gravity and entry speed measured off a reference video, then a small hop and a
-  damped-spring tilt settle) and the decoys falling off at the end (`FallParams`).
-- **The drop.** Each sticker falls straight down onto its own spot in the scatter, so the
-  board ends up exactly as laid out. Lowest spots drop first, so a falling sticker never
-  crosses one that has landed, and later stickers stack on top. They arrive in loose waves:
-  sometimes two together, then a beat. The whole entrance takes under two seconds.
+- **Springs, plus physics for the pile.** UI springs are in `Support/Motion.swift`. The board is
+  a small rigid-body world (`PhysicsWorld`, a Swift port of Box2D-Lite: box collisions, friction,
+  a little bounce, stacking that comes to rest, then sleep). A `TimelineView` steps it while
+  anything moves and pauses once it's asleep. Gravity and entry speed are measured off the owner's
+  reference video.
+- **The pile.** Each sticker's physics box is its vinyl, not its frame (`WordSticker.inkRect`
+  knows how tall the letters reach), so stickers touch rim to rim. A soft upright spring past
+  12° keeps words readable: they lean on each other but settle within about 25°. Pieces drop in
+  loose waves, bigger ones first for a flat base, each in a lane clear of the last few. The pile
+  sits on the bottom edge of the screen, and swipes from there pick stickers up instead of going
+  home.
 - **A tray that gives nothing away.** The sentence is built word after word. Each word still to
   come is a dotted sticker spot, like a sticker album, all the same size, so you can't match
   words by shape. The next spot gently breathes in cobalt. A placed word takes its own width
   and the sentence reflows snugly in the same spring. The model computes the layout
   (`BoardLayout.sentenceRows`) and reserves the tray's tallest possible height up front, so the
   board never shifts mid-game.
-- **Ghosts on the sheet.** A peeled-off sticker leaves a dotted ghost where it lived, as
-  Duolingo does in its word bank, so you can see where it came from and where a wrong one
-  goes back.
 - **1:1 drag.** The finger's offset sits in a scoped `transaction` that strips animation while
   dragging, so a tray hover spring can never add lag to it.
 - **Performance.** Each puffy sticker is a few hundred stamped glyph draws, so it's drawn once
@@ -123,8 +126,9 @@ every style appears equally often. Every sticker is a single line.
   drop ran at a handful of frames a second. Shadows stay live on top of the bitmap, so the lift
   still animates them. `StickerView` is `Equatable` and value-only, so stickers that aren't
   moving skip body updates during a drag.
-- **Reduce Motion.** No drop, fall, shake, wiggle or velocity tilt. Moves become quick,
-  critically damped snaps and the win state fades in.
+- **Reduce Motion.** No drop, fall, shake, wiggle or velocity tilt. The pile is worked out
+  instantly and fades in; when it changes, everything snaps to where it would settle. The win
+  state fades in.
 - **Accessibility.** Each word is a button whose activation drops it on the tray. VoiceOver
   announces correct and wrong drops, and the solution. The tray reports its contents. UI text
   uses Dynamic Type (capped at accessibility2); stickers are fixed size. Touch targets are at
@@ -147,6 +151,6 @@ every style appears equally often. Every sticker is a single line.
   walls (`TrayBox` in the asset catalog, generated in Magnific at 370 × 115 pt, @2x and @3x).
   It's nine-sliced, so the corners never stretch on other widths or sentence heights. Hover,
   error and solved wash it in the tint. Each word still to come is a dotted underline on its floor.
-- **Hint:** one quiet centered line under the board, a hand icon and "Press, drag and drop the
-  right stickers", in the style of the mood app's "Swipe to select mood". Answers swap in with a
-  small rise, tinted green or red, and the line steps back while you hold a sticker.
+- **Feedback:** no instruction line. After each answer, one quiet centered line under the tray
+  (in the style of the mood app) says "Oui !" or why it's wrong, tinted green or red. It swaps in
+  with a small rise and steps back while you hold a sticker.

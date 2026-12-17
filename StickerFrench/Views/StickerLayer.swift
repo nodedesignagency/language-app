@@ -1,47 +1,39 @@
 import SwiftUI
 
-/// Every word sticker, positioned absolutely in the `.lesson` space.
+/// The board: every word sticker and decoration, positioned absolutely in the `.lesson` space.
 ///
-/// One layer for all stickers means a sticker never changes parent: from the board, to the
-/// finger, to its slot, it is the same view moving to a new position, so every transition
-/// is one continuous spring.
+/// One `TimelineView` drives it. While the pile moves, it ticks every frame and asks the model
+/// where everything is (stepping the physics); once the pile is asleep it pauses, and the
+/// stickers sit still at their resting poses. It ticks again while the decoys fall off.
+///
+/// One layer for all stickers means a sticker never changes parent: from the pile, to the
+/// finger, to its slot and back, it is the same view moving to a new position.
 struct StickerLayer: View {
     let model: LessonViewModel
 
     var body: some View {
-        let states = model.stickers.indices.map { model.renderState(at: $0) }
         let fallStart = model.fallStart
-        let dropStart = model.dropStart
-        let isFalling = fallStart != nil && model.phase != .solved
 
-        // The timeline only ticks while stickers drop in, or the decoys fall off.
-        TimelineView(.animation(minimumInterval: nil, paused: !isFalling && dropStart == nil)) { context in
+        TimelineView(.animation(minimumInterval: nil, paused: !model.isTicking)) { context in
+            let poses = model.boardPoses(at: context.date)
             let elapsed = fallStart.map { context.date.timeIntervalSince($0) }
-            let dropTime = dropStart.map { context.date.timeIntervalSince($0) }
+            let decor = model.decorStates(poses: poses)
+            let words = model.stickers.indices.map { model.renderState(at: $0, poses: poses) }
+
             ZStack {
-                // Peeled-off stickers leave a dotted ghost on the sheet, so you can see where
-                // they came from (and where a wrong one will go back to).
-                ForEach(states.filter(\.showsGhost)) { state in
-                    DottedCapsule(fill: Palette.ink.opacity(0.03), dots: Palette.inkFaint)
-                        .frame(width: state.ghostSize.width, height: state.ghostSize.height)
-                        .rotationEffect(.degrees(state.sticker.homeTilt))
-                        .position(state.home)
-                        .zIndex(-1)
-                        .transition(.opacity)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                ForEach(decor) { state in
+                    BoardDecor(state: state, fallTime: elapsed)
+                        .zIndex(state.z)
                 }
-                ForEach(states) { state in
-                    BoardSticker(
-                        model: model,
-                        state: state,
-                        fallTime: state.fall == nil ? nil : elapsed,
-                        dropTime: dropTime
-                    )
-                    .zIndex(state.z)
+                ForEach(words) { state in
+                    BoardSticker(model: model, state: state, fallTime: state.fall == nil ? nil : elapsed)
+                        .zIndex(state.z)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: context.date) {
+                model.frameDidRender()
+            }
         }
     }
 }
@@ -49,18 +41,15 @@ struct StickerLayer: View {
 private struct BoardSticker: View {
     let model: LessonViewModel
     let state: StickerRenderState
-    /// Seconds since the decoys started falling, or nil.
+    /// Seconds since the pile started falling off, or nil.
     let fallTime: Double?
-    /// Seconds since the stickers started dropping in, or nil.
-    let dropTime: Double?
 
     @GestureState private var isTouching = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let sticker = state.sticker
-        let fall = (state.fall.map { $0.displacement(at: fallTime ?? 0) }) ?? (dx: 0, dy: 0, spin: 0)
-        let drop = state.drop?.pose(at: dropTime ?? 0) ?? DropPose()
+        let fall = state.fall.map { $0.displacement(at: fallTime ?? 0) } ?? (dx: 0, dy: 0, spin: 0)
 
         StickerView(text: sticker.text, style: sticker.style, variant: sticker.variant, lifted: state.isLifted)
             .equatable()
@@ -103,47 +92,44 @@ private struct BoardSticker: View {
                     SpringKeyframe(1, duration: 0.4, spring: .bouncy)
                 }
             }
-            // Under Reduce Motion (no drop), pop onto the sheet instead.
-            .animation(entranceAnimation) { content in
-                content
-                    .opacity(state.isVisible ? 1 : 0)
-                    .scaleEffect(state.isVisible ? 1 : 1.35)
+            // Pieces drop in from above the screen, so they simply appear up there. Under Reduce
+            // Motion there's no drop: the settled pile fades in.
+            .animation(reduceMotion ? Motion.snap : nil) { content in
+                content.opacity(state.isVisible ? 1 : 0)
             }
-            .opacity(drop.isHidden ? 0 : 1)
-            .gesture(dragGesture(for: sticker.id), including: state.isInteractive && drop.isResting ? .all : .none)
+            .gesture(dragGesture(for: sticker.id), including: state.isInteractive ? .all : .none)
             .scaleEffect(state.scale)
-            .rotationEffect(.degrees(state.baseTilt))
-            .rotationEffect(.degrees(state.dragTilt))
+            // The physics owns the angle while the pile moves.
+            .transaction { transaction in
+                if state.angleIsLive { transaction.animation = nil }
+            } body: { content in
+                content.rotationEffect(.degrees(state.angle))
+            }
             // The finger owns the offset while dragging: never let a spring sneak in.
             .transaction { transaction in
-                if state.isDragging { transaction.animation = nil }
+                if state.positionIsLive { transaction.animation = nil }
             } body: { content in
                 content.offset(state.offset)
             }
             .rotationEffect(.degrees(fall.spin))
             .offset(x: fall.dx, y: fall.dy)
-            // Dropping in: falls from above the screen onto its spot.
-            .rotationEffect(.degrees(drop.angle))
-            .offset(y: drop.dy)
             .allowsHitTesting(state.isVisible)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(Self.frenchSpeech(sticker.text)))
             .accessibilityHint("Adds this word to your sentence.")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.activate(sticker.id) }
-            .accessibilityHidden(!state.isAccessible || drop.isHidden)
-            .position(state.center)
+            .accessibilityHidden(!state.isAccessible)
+            .transaction { transaction in
+                if state.positionIsLive { transaction.animation = nil }
+            } body: { content in
+                content.position(state.center)
+            }
             // Placed stickers ride along when the tray lifts.
             .animation(reduceMotion ? Motion.snap : Motion.tray, value: state.trayLift)
             .onChange(of: isTouching) { _, touching in
                 if !touching { model.dragCancelled(sticker.id) }
             }
-    }
-
-    private var entranceAnimation: Animation? {
-        // Dropping stickers simply appear above the screen and fall in.
-        guard model.playsEntrance, state.drop == nil else { return nil }
-        return (reduceMotion ? Motion.snap : Motion.entrance).delay(state.entranceDelay)
     }
 
     private func dragGesture(for id: WordSticker.ID) -> some Gesture {
@@ -155,7 +141,7 @@ private struct BoardSticker: View {
                 model.dragChanged(id, translation: value.translation, velocity: value.velocity)
             }
             .onEnded { value in
-                model.dragEnded(id, translation: value.translation)
+                model.dragEnded(id, translation: value.translation, velocity: value.velocity)
             }
     }
 
@@ -164,6 +150,37 @@ private struct BoardSticker: View {
         var speech = AttributedString(text)
         speech.languageIdentifier = "fr-FR"
         return speech
+    }
+}
+
+/// A decoration in the pile. Not interactive, hidden from VoiceOver.
+private struct BoardDecor: View {
+    let state: DecorRenderState
+    let fallTime: Double?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let fall = state.fall.map { $0.displacement(at: fallTime ?? 0) } ?? (dx: 0, dy: 0, spin: 0)
+        let size = state.item.kind.size
+
+        DecorView(kind: state.item.kind)
+            .frame(width: size.width, height: size.height)
+            .animation(reduceMotion ? Motion.snap : nil) { content in
+                content.opacity(state.isVisible ? 1 : 0)
+            }
+            .scaleEffect(state.scale)
+            .transaction { transaction in
+                if state.isLive { transaction.animation = nil }
+            } body: { content in
+                content
+                    .rotationEffect(.degrees(state.angle))
+                    .rotationEffect(.degrees(fall.spin))
+                    .offset(x: fall.dx, y: fall.dy)
+                    .position(state.center)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

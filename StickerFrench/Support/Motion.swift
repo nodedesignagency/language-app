@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// Every UI motion on the screen is a spring. Short responses and a little bounce keep it
-/// snappy and toy-like rather than floaty. Things that fall (the entrance drop, decoys falling
-/// off at the end) use gravity instead: see `DropIn` and `FallParams`.
+/// snappy and toy-like rather than floaty. Things that fall use gravity instead: the stickers
+/// raining into a pile run in `PhysicsWorld` (tuned in `PhysicsWorld.Tuning`), and the pile
+/// falling away at the end in `FallParams`.
 enum Motion {
     /// Sticker peels off the sheet on touch-down.
     static let lift = Animation.spring(response: 0.22, dampingFraction: 0.62)
@@ -10,22 +11,20 @@ enum Motion {
     static let settle = Animation.spring(response: 0.26, dampingFraction: 0.78)
     /// Correct word snapping into its slot, with a little overshoot.
     static let dropIntoSlot = Animation.spring(response: 0.34, dampingFraction: 0.58)
-    /// Sticker going back to its spot on the board.
+    /// A sticker settling back to board size as it lets go, and the lesson changing.
     static let returnHome = Animation.spring(response: 0.42, dampingFraction: 0.66)
     /// Tray glow, lift and red flash.
     static let tray = Animation.spring(response: 0.26, dampingFraction: 0.62)
-    /// Hint pill changing message or turning into buttons.
+    /// Feedback line swapping messages, and Replay and Continue appearing.
     static let pill = Animation.spring(response: 0.32, dampingFraction: 0.74)
     /// "Parfait !" slapping onto the screen.
     static let slap = Animation.spring(response: 0.42, dampingFraction: 0.5)
-    /// Stickers popping onto the sheet when the board appears without the drop (Reduce Motion).
-    static let entrance = Animation.spring(response: 0.34, dampingFraction: 0.6)
     /// Reduce Motion: a quick, critically damped snap. No overshoot, no travel.
     static let snap = Animation.spring(response: 0.2, dampingFraction: 1)
 }
 
 extension CoordinateSpaceProtocol where Self == NamedCoordinateSpace {
-    /// The whole lesson screen. Sticker homes, slots, the tray and the board all live here.
+    /// The whole lesson screen. The pile, the slots, the tray and the board all live here.
     static var lesson: NamedCoordinateSpace { .named("lesson") }
     /// The tray card, measured from inside its lift transform.
     static var tray: NamedCoordinateSpace { .named("tray") }

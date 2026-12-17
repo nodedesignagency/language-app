@@ -52,27 +52,66 @@ struct PromptHeader: View {
     }
 }
 
-/// What to do, then how it's going, in one quiet centered line under the board: a hand and
-/// "Press, drag and drop the right stickers", then "Oui !" or the decoy's "why" line, tinted.
-/// No card and no bubble, so the stickers stay the loudest thing on screen. Each new message
-/// rises in as the old one fades, and the line steps back while a sticker is held. Once the
-/// sentence is solved it turns into Replay and Continue.
-struct HintBar: View {
+/// How it's going, in one quiet centered line under the tray: "Oui !" or the decoy's "why"
+/// line, tinted. Empty until the first answer, so the stickers speak for themselves. No card
+/// and no bubble. Each new message rises in as the old one fades, and the line steps back
+/// while a sticker is held.
+struct FeedbackLine: View {
     let feedback: LessonViewModel.Feedback
     let bump: Int
-    /// A sticker is in the finger: the hint steps back.
+    /// A sticker is in the finger: the line steps back.
     let isHolding: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Fixed room for two lines, so a longer "why" line never moves the board.
+    @ScaledMetric(relativeTo: .subheadline) private var areaHeight: CGFloat = 44
+
+    var body: some View {
+        ZStack {
+            switch feedback {
+            case .correct(let word, let remaining):
+                HintLine(
+                    icon: "checkmark",
+                    message: remaining > 0 ? "Oui ! “\(word)” fits. \(remaining) to go." : "Oui ! That's the whole sentence.",
+                    color: Palette.successInk
+                )
+                .id(bump)
+                .transition(transition)
+            case .wrong(let reason):
+                HintLine(icon: "lightbulb", message: reason, color: Palette.errorInk)
+                    .id(bump)
+                    .transition(transition)
+            case .instructions, .solved:
+                EmptyView()
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: areaHeight)
+        .opacity(isHolding ? 0.38 : 1)
+        .animation(reduceMotion ? Motion.snap : Motion.settle, value: isHolding)
+        .animation(reduceMotion ? Motion.snap : Motion.pill, value: bump)
+    }
+
+    /// Each new message rises in as the old one fades.
+    private var transition: AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: 8)),
+            removal: .opacity.combined(with: .offset(y: -4))
+        )
+    }
+}
+
+/// Replay and Continue, at the bottom once the sentence is solved and the pile has fallen away.
+struct SolvedButtons: View {
+    let isShown: Bool
     let onReplay: () -> Void
     let onContinue: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Fixed room, so a longer "why" line never moves the board's floor. Scaled here, inside
-    /// the screen's Dynamic Type cap.
-    @ScaledMetric(relativeTo: .subheadline) private var areaHeight: CGFloat = 58
 
     var body: some View {
         ZStack {
-            if feedback == .solved {
+            if isShown {
                 HStack(spacing: 10) {
                     Button(action: onReplay) {
                         Label("Replay", systemImage: "arrow.counterclockwise")
@@ -87,27 +126,18 @@ struct HintBar: View {
                     }
                     .buttonStyle(PillButtonStyle(kind: .primary))
                 }
-                .transition(.scale(scale: 0.92).combined(with: .opacity))
-            } else {
-                HintLine(feedback: feedback)
-                    .id(bump)
-                    .transition(reduceMotion ? .opacity : .asymmetric(
-                        insertion: .opacity.combined(with: .offset(y: 8)),
-                        removal: .opacity.combined(with: .offset(y: -4))
-                    ))
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
             }
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: areaHeight)
-        .opacity(isHolding && feedback != .solved ? 0.38 : 1)
-        .animation(reduceMotion ? Motion.snap : Motion.settle, value: isHolding)
-        .animation(reduceMotion ? Motion.snap : Motion.pill, value: bump)
+        .animation(reduceMotion ? Motion.snap : Motion.pill, value: isShown)
     }
 }
 
-/// One hint: an SF Symbol and a sentence, centered.
+/// One feedback message: an SF Symbol and a sentence, centered.
 private struct HintLine: View {
-    let feedback: LessonViewModel.Feedback
+    let icon: String
+    let message: String
+    let color: Color
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
@@ -117,39 +147,12 @@ private struct HintLine: View {
             Text(message)
                 .font(.rounded(.subheadline, weight: .medium))
                 .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.85)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
         }
         .foregroundStyle(color)
         .padding(.horizontal, 12)
         .accessibilityElement(children: .combine)
-    }
-
-    private var message: String {
-        switch feedback {
-        case .instructions, .solved:
-            "Press, drag and drop the right stickers"
-        case .correct(let word, let remaining):
-            remaining > 0 ? "Oui ! “\(word)” fits. \(remaining) to go." : "Oui ! That's the whole sentence."
-        case .wrong(let reason):
-            reason
-        }
-    }
-
-    private var icon: String {
-        switch feedback {
-        case .instructions, .solved: "hand.point.up.left"
-        case .correct: "checkmark"
-        case .wrong: "lightbulb"
-        }
-    }
-
-    private var color: Color {
-        switch feedback {
-        case .instructions, .solved: Palette.inkSoft
-        case .correct: Palette.successInk
-        case .wrong: Palette.errorInk
-        }
     }
 }
 
