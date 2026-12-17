@@ -30,13 +30,13 @@ struct LessonView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                TopBar(placed: model.placedCount, total: model.targetCount, onClose: onClose)
+                TopBar(title: model.lesson.instruction, onClose: onClose)
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
 
-                PromptHeader(instruction: model.lesson.instruction, prompt: model.lesson.prompt)
+                PromptHeader(prompt: model.lesson.prompt)
                     .padding(.horizontal, 28)
-                    .padding(.top, 18)
+                    .padding(.top, 14)
 
                 TrayView(model: model)
                     .padding(.horizontal, 16)

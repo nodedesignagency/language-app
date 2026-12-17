@@ -42,7 +42,7 @@ current one.
 | Press | The sticker lifts out of the pile: scales to 1.1, straightens to 0°, the shadow deepens, light haptic. Whatever rested on it falls into the gap. The end under your finger starts to peel up at a corner, showing the white backing |
 | Drag | Follows the finger 1:1 and swings a few degrees with horizontal velocity. The first 30 pt of pull peel it further off; it stays peeled while you carry it |
 | Over the tray | The tray glows blue and lifts; placed stickers ride along |
-| Correct drop | The next word in the sentence springs into the next blank with a little overshoot and smooths flat as it lands, the progress bar steps up, success haptic |
+| Correct drop | The next word in the sentence springs into the next blank with a little overshoot and smooths flat as it lands, success haptic |
 | Wrong drop | Shakes (still peeled), the tray flashes red, then the sticker smooths flat as it's flicked off the tray and tumbles back onto the pile, error haptic. A decoy shows its "why" line under the tray; a right word too early says what comes first |
 | Drop elsewhere | Smooths flat and falls back into the pile from where you let go, carrying a little of your fling, no penalty |
 | Tap | Same as dropping on the tray (also the VoiceOver path) |
@@ -71,7 +71,7 @@ StickerFrench/
     PeelEffect.swift               The peel: the part still stuck, and the flap folded back over it
     StickerLayer.swift             The board: physics poses, gestures, shake, wiggle and the fall
     TrayView.swift                 Tray box, dotted spots, flow layout
-    TopBar.swift                   Close, progress, counter, prompt header, feedback line, buttons
+    TopBar.swift                   Close + instruction bar, prompt header, feedback line, buttons
     DecorLayer.swift               Decoration stickers (they join the pile), paper background
     ParfaitSticker.swift           The win collage
     Shapes.swift                   Sparkle, blob, heart
@@ -157,6 +157,8 @@ every style appears equally often. Every sticker is a single line.
   ambient). Big text inflates more than small text, so short words stay readable.
 - **Surfaces:** cards share one `SoftCard`, with a warm-white-to-tint fill, a white inner
   highlight on top, a hairline border that deepens toward the bottom, and layered shadows.
+- **Top bar:** only the close button, with "Make it in French" centered beside it. No progress
+  bar or counter: the tray already shows how far the sentence has got.
 - **Tray:** an empty off-white cardstock box seen from above, with a rounded rim and ~15 pt
   walls (`TrayBox` in the asset catalog, generated in Magnific at 370 × 115 pt, @2x and @3x).
   It's nine-sliced, so the corners never stretch on other widths or sentence heights. Hover,

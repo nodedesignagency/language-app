@@ -1,15 +1,13 @@
 import SwiftUI
 
-/// Close button, one progress segment per word, and a "0/4" counter.
+/// The close button, with what to do ("Make it in French") quietly centered in the bar.
+/// No progress up here: the tray already shows the sentence being built word by word.
 struct TopBar: View {
-    let placed: Int
-    let total: Int
+    let title: String
     let onClose: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 8) {
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -22,68 +20,35 @@ struct TopBar: View {
             .buttonStyle(SquishStyle())
             .accessibilityLabel("Close lesson")
 
-            SegmentedProgress(placed: placed, total: total)
-                .frame(height: 6)
-                .accessibilityElement()
-                .accessibilityLabel("Progress")
-                .accessibilityValue("\(placed) of \(total) words placed")
+            Text(title)
+                .font(.rounded(.subheadline, weight: .semibold))
+                .foregroundStyle(Palette.inkSoft)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .accessibilityAddTraits(.isHeader)
 
-            Text("\(placed)/\(total)")
-                .font(.rounded(.footnote, weight: .semibold))
-                .monospacedDigit()
-                .contentTransition(.numericText(value: Double(placed)))
-                .foregroundStyle(Palette.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(Capsule().fill(Palette.control))
-                .accessibilityHidden(true) // the progress bar already says this
-        }
-        .animation(reduceMotion ? Motion.snap : Motion.progress, value: placed)
-    }
-}
-
-private struct SegmentedProgress: View {
-    let placed: Int
-    let total: Int
-
-    var body: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<max(total, 1), id: \.self) { index in
-                Capsule()
-                    .fill(index < placed ? Palette.accent : Palette.control)
-                    .overlay(alignment: .top) {
-                        Capsule()
-                            .fill(.white.opacity(index < placed ? 0.35 : 0))
-                            .frame(height: 2)
-                            .padding(.horizontal, 3)
-                            .padding(.top, 1)
-                    }
-            }
+            // Same width as the close button, so the title sits on the screen's center line.
+            Color.clear
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
         }
     }
 }
 
-/// A small label, then the sentence to translate, big and centered.
+/// The sentence to translate, big and centered.
 struct PromptHeader: View {
-    let instruction: String
     let prompt: String
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text(instruction)
-                .font(.rounded(.subheadline, weight: .semibold))
-                .foregroundStyle(Palette.inkSoft)
-
-            Text(prompt)
-                .font(.rounded(.title, weight: .bold))
-                .foregroundStyle(Palette.ink)
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        Text(prompt)
+            .font(.rounded(.title, weight: .bold))
+            .foregroundStyle(Palette.ink)
+            .multilineTextAlignment(.center)
+            .lineLimit(3)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
