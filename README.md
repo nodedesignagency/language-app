@@ -179,6 +179,9 @@ every style appears equally often. Every sticker is a single line.
     each printed a little off register over a copy of itself in another ink, with flecks and
     scratches; they turn and sway slowly, and one small flower smiles. The screen goes to the
     dark color scheme here so the status bar turns white; the close button's ✕ goes white too.
+    The stickers belong to the print here: their shadows are deep ink (twice as strong) instead
+    of warm brown, and they wear a whisper of print grain, baked into their bitmaps. The garden
+    only; every other page keeps the stickers exactly as they were.
   - **Lanes**: four pale lanes running round a green page like a transit line with rounded
     bends, a dashed line marching along them the way the words travel. Kept for other screens.
   - **Swoop**: big bands sweeping up from the bottom left on a tangerine glow, sprayed in out
