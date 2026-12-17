@@ -77,8 +77,8 @@ StickerFrench/
     TopBar.swift                   Glass close + title bar, feedback line, buttons
     PromptNote.swift               The prompt on a taped paper slip (or the kept notepad-sheet look)
     DecorLayer.swift               Decoration stickers (they join the pile), paper background
-    PageBackdrop.swift             The page: a moving pattern (rings, lanes, swoop) or paper
-    PagePatterns.metal             The patterns' shaders: crayon rings, lanes, sprayed swoops
+    PageBackdrop.swift             The page: a moving pattern or paper, with each one's colors
+    PagePatterns.metal             The patterns' shaders: rings, lilac lanes, garden, lanes, swoop
     ParfaitSticker.swift           The win collage
     Shapes.swift                   Sparkle, blob, heart
   Support/                         SF Pro Rounded helpers, palette, page styles, spring constants
@@ -165,22 +165,28 @@ every style appears equally often. Every sticker is a single line.
   a glow of color (lighter behind the tray) with a pale, textured pattern flowing over it and a
   fine paper grain over all, a pixel at a time on the GPU (`PagePatterns.metal`, shown by
   `PageBackdrop` in its own 30 fps `TimelineView`, never around the stickers). Still under
-  Reduce Motion. Three patterns, after the owner's references:
+  Reduce Motion. Five patterns, after the owner's references:
   - **Rings** (the default): hand-drawn crayon rings on a violet glow, rippling out from behind
     the tray where the words land, a new one every 7 s; ragged, streaky edges like wax on
     paper; one ring in four is a dotted line (like the tray's dotted blanks) whose dots march
     slowly round.
+  - **Lilac lanes**: four lanes in pale ice and paler lilac on a lilac glow, on a hand-drawn
+    route with wide soft bends and ragged crayon edges, an indigo dashed line marching along.
+  - **Garden**: riso-printed crayon flowers and leaves round the edges of a deep ink-blue page,
+    each printed a little off register over a copy of itself in another ink, with flecks and
+    scratches; they turn and sway slowly, and one small flower smiles. The screen goes to the
+    dark color scheme here so the status bar turns white; the close button's ✕ goes white too.
   - **Lanes**: four pale lanes running round a green page like a transit line with rounded
-    bends, a dashed line marching along them the way the words travel.
+    bends, a dashed line marching along them the way the words travel. Kept for other screens.
   - **Swoop**: big bands sweeping up from the bottom left on a tangerine glow, sprayed in out
     of grain on one side, crisp with a soft light rim on the other, drifting outward; a dashed
     cream line rides one band in three.
   - **Paper**: the original quiet greige.
 
   In debug builds, a double tap on an empty part of the page switches between them; the choice
-  sticks between runs. Text written straight on the page (the title, the feedback line) takes
-  its colors from `PageStyle`: white with a soft indigo shadow on the violet, ink on the green
-  and tangerine.
+  sticks between runs (rings → lilac → garden → lanes → swoop → paper). Text written straight on
+  the page (the title, the feedback line) takes its colors from `PageStyle`: white with a soft
+  indigo shadow on the violet and the ink blue, ink on the lilac, green and tangerine.
 - **Type:** SF Pro Rounded everywhere.
 - **Accent:** one periwinkle color.
 - **Stickers:** every word is a puffy sticker drawn in one `Canvas`, with pastel letters and a

@@ -13,7 +13,7 @@ struct TopBar: View {
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(page.closeInk)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -61,14 +61,26 @@ private struct PaperGlassCircle<Label: View>: View {
     let isPressed: Bool
     @ViewBuilder let label: Label
 
+    /// On the garden's dark page the disc is smoky instead of milky, so its white ✕ reads.
+    @Environment(\.pageStyle) private var page
+
     var body: some View {
+        let isDark = page.colorScheme == .dark
         label
             .background {
                 Circle()
-                    .fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.34)], startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(
+                        colors: isDark ? [.white.opacity(0.2), .white.opacity(0.08)] : [.white.opacity(0.62), .white.opacity(0.34)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ))
                     .overlay {
                         Circle().strokeBorder(
-                            LinearGradient(colors: [.white.opacity(0.95), Palette.shadow.opacity(0.14)], startPoint: .top, endPoint: .bottom),
+                            LinearGradient(
+                                colors: isDark ? [.white.opacity(0.5), .white.opacity(0.1)] : [.white.opacity(0.95), Palette.shadow.opacity(0.14)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
                             lineWidth: 1
                         )
                     }

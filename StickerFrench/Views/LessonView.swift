@@ -93,7 +93,7 @@ struct LessonView: View {
         // The pile reaches the bottom edge: a swipe up from a low sticker picks it up instead of
         // going home.
         .defersSystemGestures(on: .bottom)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(pageStyle.colorScheme)
         .sensoryFeedback(.impact(weight: .light), trigger: model.liftEvents)
         .sensoryFeedback(.success, trigger: model.successEvents)
         .sensoryFeedback(.error, trigger: model.errorEvents)

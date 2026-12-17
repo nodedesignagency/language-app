@@ -15,13 +15,14 @@
 - **The page is vibrant now (owner's request).** A glow of color with a pale, textured pattern
   moving over it, drawn by Metal shaders (`PagePatterns.metal` + `PageBackdrop`) the way Dwell's
   wrap pages do theirs (`nodedesignagency/dwell`: `SwirlStripesLive`, `SteppedWavesLive`).
-  Default `PageStyle.rings` (crayon rings on violet); `lanes` (green) and `swoop` (tangerine)
-  are options, and the old plain paper; a double tap on an empty part of the page switches in
-  debug builds. The owner rejected a pixel-stepped look as cheap: keep edges smooth and the
-  texture analog (crayon, grain, spray). Text written straight on the page must use the
-  `@Environment(\.pageStyle)` colors (`page.ink`, `page.inkSoft`, ...), never `Palette.ink`
-  directly: white on violet, ink on green and tangerine. Cards, the tray and stickers keep their
-  own surfaces.
+  Default `PageStyle.rings` (crayon rings on violet); `lilac` (lanes in image-1 lilac and ice),
+  `garden` (riso flowers on ink blue, dark color scheme), `lanes` (green, keep it: the owner may
+  use it elsewhere) and `swoop` (tangerine) are options, and the old plain paper; a double tap
+  on an empty part of the page switches in debug builds. The owner rejected a pixel-stepped look
+  as cheap: keep edges smooth and the texture analog (crayon, grain, spray). Text written
+  straight on the page must use the `@Environment(\.pageStyle)` colors (`page.ink`,
+  `page.inkSoft`, ...), never `Palette.ink` directly: white on violet and ink blue, ink on
+  lilac, green and tangerine. Cards, the tray and stickers keep their own surfaces.
 - **Shaders:** write them in a plain subset (float math, single `.x` or `.r` members, no
   swizzles, no half literals), so they also compile as C++ for preview renders on Linux. Pass
   colors opaque with a separate strength. Never put the stickers inside the backdrop's

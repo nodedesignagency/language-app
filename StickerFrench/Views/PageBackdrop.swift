@@ -7,7 +7,7 @@ struct PageBackdrop: View {
     var body: some View {
         switch style {
         case .paper: PaperBackground()
-        case .rings, .lanes, .swoop: PatternBackdrop(look: PatternLook(style))
+        case .rings, .lilac, .garden, .lanes, .swoop: PatternBackdrop(look: PatternLook(style))
         }
     }
 }
@@ -62,6 +62,12 @@ private struct PatternLook {
     init(_ style: PageStyle) {
         self.style = style
         switch style {
+        case .lilac:
+            glow = Color(hex: 0xA88EF0)
+            edge = Color(hex: 0x8F74DC)
+        case .garden:
+            glow = Color(hex: 0x2C3268)
+            edge = Color(hex: 0x181C3A)
         case .lanes:
             glow = Color(hex: 0x34CF78)
             edge = Color(hex: 0x12A257)
@@ -78,6 +84,25 @@ private struct PatternLook {
         let sizeArgument = Shader.Argument.float2(size)
         let timeArgument = Shader.Argument.float(time)
         switch style {
+        case .lilac:
+            // Pale ice and paler lilac lanes, an indigo dashed line.
+            return ShaderLibrary.pageLilacLanes(
+                sizeArgument, timeArgument,
+                .color(Color(hex: 0xCFF1F4)), .float(0.95),
+                .color(Color(hex: 0xEEE8FF)), .float(0.7),
+                .color(Color(hex: 0x3B2C9E)), .float(0.85)
+            )
+        case .garden:
+            // Riso inks: tomato, leaf green, lavender, marigold, pink; the smile in deep plum.
+            return ShaderLibrary.pageGarden(
+                sizeArgument, timeArgument,
+                .color(Color(hex: 0xF2552C)),
+                .color(Color(hex: 0x1FA35A)),
+                .color(Color(hex: 0x9A8CF2)),
+                .color(Color(hex: 0xFFB627)),
+                .color(Color(hex: 0xFF8CC6)),
+                .color(Color(hex: 0x2A1630))
+            )
         case .lanes:
             // Pale lime and white lanes, a white dashed line.
             return ShaderLibrary.pageLanes(

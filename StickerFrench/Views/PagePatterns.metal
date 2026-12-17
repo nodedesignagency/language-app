@@ -261,3 +261,272 @@ static float2 laneNearer(float2 a, float2 b) {
     rgb = pageGrain(rgb, position, 0.08f);
     return pagePixel(rgb, color);
 }
+
+// MARK: - Lilac lanes
+
+// The lilac lanes' route, planned as a turtle walks it (in points of a 393-wide screen, from
+// the top): in from the right along the top, a wide bend down the left behind the cards, a
+// wide bend out across the open strip under the feedback line with a soft S in it, then down
+// into the pile with another. Each piece is a straight (A: 0, start x, start y, heading x;
+// B: heading y, length, unused, route length before it) or a bend (A: 1, centre x, centre y,
+// radius; B: start angle, turn, which side the centre is on, route length before it).
+constant int lilacPieceCount = 10;
+constant float4 lilacPieceA[10] = {
+    float4(0.0000f, 430.0000f, 40.0000f, -1.0000f),
+    float4(1.0000f, 172.0000f, 150.0000f, 110.0000f),
+    float4(0.0000f, 62.0000f, 150.0000f, 0.0000f),
+    float4(1.0000f, 182.0000f, 440.0000f, 120.0000f),
+    float4(1.0000f, 182.0000f, 650.0000f, 90.0000f),
+    float4(1.0000f, 266.5049f, 491.0694f, 90.0000f),
+    float4(1.0000f, 266.5049f, 661.0694f, 80.0000f),
+    float4(1.0000f, 216.5049f, 661.0694f, 130.0000f),
+    float4(1.0000f, 441.6715f, 791.0694f, 130.0000f),
+    float4(0.0000f, 311.6715f, 791.0694f, 0.0000f),
+};
+constant float4 lilacPieceB[10] = {
+    float4(0.0000f, 258.0000f, 0.0000f, 0.0000f),
+    float4(-1.5708f, -1.5708f, -1.0000f, 258.0000f),
+    float4(1.0000f, 290.0000f, 0.0000f, 430.7876f),
+    float4(3.1416f, -1.5708f, -1.0000f, 720.7876f),
+    float4(-1.5708f, 0.4887f, 1.0000f, 909.2832f),
+    float4(2.0595f, -0.4887f, -1.0000f, 953.2655f),
+    float4(-1.5708f, 1.5708f, 1.0000f, 997.2477f),
+    float4(0.0000f, 0.5236f, 1.0000f, 1122.9115f),
+    float4(-2.6180f, -0.5236f, -1.0000f, 1190.9793f),
+    float4(1.0000f, 300.0000f, 0.0000f, 1259.0471f),
+};
+
+/// Image 1's colours, our way: four lanes on a lilac glow, broad pale-ice ones taking turns with
+/// paler lilac ones, following a hand-drawn route with wide soft bends rather than the green
+/// lanes' transit corners. Their edges are ragged like crayon and the route wobbles a little,
+/// as if drawn by hand. A dashed indigo line runs down the third lane, marching along.
+[[ stitchable ]] half4 pageLilacLanes(float2 position, half4 color, float2 size, float time,
+                                      half4 ice, float iceStrength, half4 mist, float mistStrength,
+                                      half4 dashes, float dashStrength) {
+    float unit = size.x / 393.0f;
+    float2 point = position / unit;
+
+    float2 hit = float2(100000.0f, 0.0f);
+    for (int i = 0; i < lilacPieceCount; i++) {
+        float4 a = lilacPieceA[i];
+        float4 b = lilacPieceB[i];
+        float2 piece = a.x < 0.5f
+            ? laneStraight(point, float2(a.y, a.z), float2(a.w, b.x), b.y, b.w)
+            : laneBend(point, float2(a.y, a.z), a.w, b.x, b.y, b.z, b.w);
+        hit = laneNearer(hit, piece);
+    }
+    // Drawn by hand: the route wobbles a few points, slowly.
+    float wobble = (pageNoise(float2(hit.y * 0.012f, time * 0.08f)) - 0.5f) * 7.0f;
+    float rough = (pageNoise(point * 0.45f) - 0.5f) * 2.6f + (pageNoise(point * 1.4f) - 0.5f) * 1.1f;
+    float across = hit.x + wobble;
+
+    float laneWidth = 16.0f;
+    float pitch = 21.0f;
+    float bundle = 4.0f * laneWidth + 3.0f * 5.0f;
+    float slot = (across + bundle * 0.5f) / pitch;
+    float lane = floor(slot);
+    float within = (slot - lane) * pitch;
+    float edge = min(within, laneWidth - within) - rough;
+    float cover = (lane >= 0.0f && lane <= 3.0f) ? smoothstep(-0.6f, 0.6f, edge) : 0.0f;
+    cover *= mix(0.84f, 1.0f, pageNoise(point * 0.32f));
+
+    float3 rgb = pageRGB(color);
+    float odd = lane - 2.0f * floor(lane * 0.5f);
+    float3 tint = odd < 0.5f ? pageRGB(ice) : pageRGB(mist);
+    rgb = mix(rgb, tint, cover * (odd < 0.5f ? iceStrength : mistStrength));
+
+    // The dashes: 8 long and 3 wide with round ends, every 19, marching 13 points a second.
+    if (lane > 1.5f && lane < 2.5f) {
+        float u = (fract((hit.y - time * 13.0f) / 19.0f) - 0.5f) * 19.0f;
+        float v = within - laneWidth * 0.5f;
+        float gap = length(float2(max(abs(u) - 2.5f, 0.0f), v));
+        float dash = 1.0f - smoothstep(1.2f, 1.9f, gap);
+        rgb = mix(rgb, pageRGB(dashes), dash * dashStrength);
+    }
+    rgb = pageGrain(rgb, position, 0.07f);
+    return pagePixel(rgb, color);
+}
+
+// MARK: - Garden
+
+// The garden's flowers and leaves, back to front. Positions are points across a 393-wide
+// screen and a share of the screen's height down it; the size is the flower's radius or the
+// leaf's length. Kept out of the strip under the tray where the feedback line sits, and
+// mostly to the edges, so the cards sit in a clearing.
+//   gardenSpots:  x, share down, size, kind (0 flower, 1 leaf, 2 flower with a face)
+//   gardenLooks:  petals (flowers) or pointing angle in radians (leaves), fill ink, offset ink,
+//                 fleck ink (inks: 0 tomato, 1 leaf green, 2 lavender, 3 marigold, 4 pink)
+//   gardenMotion: turn speed (radians a second) or sway, phase, centre ink, unused
+constant int gardenCount = 15;
+constant float4 gardenSpots[15] = {
+    float4(-6.0f, 0.02f, 120.0f, 1.0f),
+    float4(75.0f, -0.01f, 80.0f, 1.0f),
+    float4(18.0f, 0.115f, 58.0f, 0.0f),
+    float4(395.0f, 0.17f, 110.0f, 1.0f),
+    float4(378.0f, 0.075f, 70.0f, 0.0f),
+    float4(318.0f, 0.015f, 30.0f, 0.0f),
+    float4(-10.0f, 0.585f, 105.0f, 1.0f),
+    float4(0.0f, 0.665f, 90.0f, 1.0f),
+    float4(392.0f, 0.62f, 62.0f, 0.0f),
+    float4(72.0f, 0.645f, 34.0f, 2.0f),
+    float4(300.0f, 0.69f, 26.0f, 0.0f),
+    float4(210.0f, 1.0f, 130.0f, 1.0f),
+    float4(393.0f, 0.97f, 110.0f, 1.0f),
+    float4(40.0f, 0.93f, 72.0f, 0.0f),
+    float4(360.0f, 0.86f, 58.0f, 0.0f),
+};
+constant float4 gardenLooks[15] = {
+    float4(0.55f, 1.0f, 2.0f, 3.0f),
+    float4(1.9f, 1.0f, 3.0f, 3.0f),
+    float4(6.0f, 0.0f, 3.0f, 4.0f),
+    float4(2.6f, 1.0f, 3.0f, 3.0f),
+    float4(5.0f, 2.0f, 0.0f, 4.0f),
+    float4(5.0f, 3.0f, 0.0f, 0.0f),
+    float4(0.3f, 1.0f, 3.0f, 3.0f),
+    float4(-0.25f, 1.0f, 2.0f, 3.0f),
+    float4(6.0f, 4.0f, 2.0f, 3.0f),
+    float4(5.0f, 3.0f, 0.0f, 0.0f),
+    float4(6.0f, 0.0f, 3.0f, 3.0f),
+    float4(-1.3f, 1.0f, 2.0f, 3.0f),
+    float4(3.6f, 1.0f, 3.0f, 3.0f),
+    float4(6.0f, 2.0f, 0.0f, 4.0f),
+    float4(5.0f, 0.0f, 3.0f, 4.0f),
+};
+constant float4 gardenMotion[15] = {
+    float4(0.05f, 0.0f, 0.0f, 0.0f),
+    float4(0.07f, 1.3f, 0.0f, 0.0f),
+    float4(0.035f, 0.4f, 3.0f, 0.0f),
+    float4(0.06f, 2.1f, 0.0f, 0.0f),
+    float4(-0.03f, 1.1f, 3.0f, 0.0f),
+    float4(0.05f, 2.5f, 0.0f, 0.0f),
+    float4(0.06f, 0.7f, 0.0f, 0.0f),
+    float4(0.05f, 3.3f, 0.0f, 0.0f),
+    float4(-0.04f, 0.2f, 3.0f, 0.0f),
+    float4(0.03f, 1.7f, 0.0f, 0.0f),
+    float4(-0.05f, 2.9f, 3.0f, 0.0f),
+    float4(0.04f, 0.9f, 0.0f, 0.0f),
+    float4(0.06f, 1.9f, 0.0f, 0.0f),
+    float4(0.03f, 0.5f, 3.0f, 0.0f),
+    float4(-0.035f, 2.2f, 3.0f, 0.0f),
+};
+
+/// One of the garden's five inks.
+static float3 gardenInk(float index, half4 tomato, half4 green, half4 lavender, half4 marigold, half4 pink) {
+    if (index < 0.5f) {
+        return pageRGB(tomato);
+    }
+    if (index < 1.5f) {
+        return pageRGB(green);
+    }
+    if (index < 2.5f) {
+        return pageRGB(lavender);
+    }
+    if (index < 3.5f) {
+        return pageRGB(marigold);
+    }
+    return pageRGB(pink);
+}
+
+/// How far outside a flower's edge a point is (negative inside): fat rounded petals, `petals`
+/// of them, turned by `spin`.
+static float flowerEdge(float2 rel, float size, float petals, float spin) {
+    float angle = atan2(rel.y, rel.x) + spin;
+    float petal = pow(abs(cos(petals * angle * 0.5f)), 0.55f);
+    return length(rel) - size * (0.4f + 0.6f * petal);
+}
+
+/// The same for a leaf `size` long growing from `rel`'s origin toward `angle`: pointed at the
+/// tip, round at the base.
+static float leafEdge(float2 rel, float size, float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    float u = rel.x * c + rel.y * s;
+    float v = -rel.x * s + rel.y * c;
+    float t = clamp(u / size, 0.0f, 1.0f);
+    float width = size * 0.27f * pow(max(sin(M_PI_F * t), 0.0f), 0.75f);
+    float beyond = max(-u, u - size);
+    return max(abs(v) - width, beyond);
+}
+
+/// A tiny face, for the one flower that has one: two dot eyes and a smile, `radius` across.
+static float gardenFace(float2 rel, float radius) {
+    float eyeL = length(rel - float2(-0.34f * radius, -0.12f * radius)) - 0.13f * radius;
+    float eyeR = length(rel - float2(0.34f * radius, -0.12f * radius)) - 0.13f * radius;
+    float2 mouth = rel - float2(0.0f, -0.05f * radius);
+    float smile = abs(length(mouth) - 0.42f * radius) - 0.07f * radius;
+    smile = max(smile, -mouth.y + 0.18f * radius);
+    float face = min(min(eyeL, eyeR), smile);
+    return 1.0f - smoothstep(-0.5f, 0.5f, face);
+}
+
+/// Flowers and leaves printed in riso inks round the edges of a deep ink-blue page, as if cut
+/// from a printed sheet: each shape has a ragged crayon edge, flecks of a second ink in it and a
+/// few scratches through to the page, and sits on a copy of itself in a third ink, printed a
+/// little off register. They turn and sway slowly; one small flower smiles.
+[[ stitchable ]] half4 pageGarden(float2 position, half4 color, float2 size, float time,
+                                  half4 tomato, half4 green, half4 lavender, half4 marigold,
+                                  half4 pink, half4 faceInk) {
+    float unit = size.x / 393.0f;
+    float2 point = position / unit;
+    float height = size.y / unit;
+    float rough = (pageNoise(point * 0.45f) - 0.5f) * 3.0f + (pageNoise(point * 1.5f) - 0.5f) * 1.2f;
+    float3 field = pageRGB(color);
+    float3 rgb = field;
+    float2 offRegister = float2(3.5f, 2.5f);
+
+    for (int i = 0; i < gardenCount; i++) {
+        float4 spot = gardenSpots[i];
+        float4 looks = gardenLooks[i];
+        float4 motion = gardenMotion[i];
+        float2 center = float2(spot.x, spot.y * height);
+        float2 rel = point - center;
+        float reach = spot.z * (spot.w > 0.5f && spot.w < 1.5f ? 1.05f : 1.1f) + 8.0f;
+        if (length(rel) > reach) {
+            continue;
+        }
+        bool isLeaf = spot.w > 0.5f && spot.w < 1.5f;
+        float edge = 0.0f;
+        float offEdge = 0.0f;
+        float spin = motion.y + time * motion.x;
+        float breathe = spot.z * (1.0f + 0.02f * sin(time * 0.7f + motion.y));
+        if (isLeaf) {
+            float sway = looks.x + 0.07f * sin(time * 0.45f + motion.y);
+            edge = leafEdge(rel, spot.z, sway);
+            offEdge = leafEdge(rel - offRegister, spot.z, sway);
+        } else {
+            edge = flowerEdge(rel, breathe, looks.x, spin);
+            offEdge = flowerEdge(rel - offRegister, breathe, looks.x, spin);
+        }
+        // The copy off register, then the shape itself.
+        float offCover = 1.0f - smoothstep(-0.6f, 0.6f, offEdge + rough);
+        rgb = mix(rgb, gardenInk(looks.z, tomato, green, lavender, marigold, pink), offCover * 0.95f);
+        float cover = 1.0f - smoothstep(-0.6f, 0.6f, edge + rough);
+        if (cover <= 0.0f) {
+            continue;
+        }
+
+        // Flecks of the second ink, streaked along the leaf or out from the flower's middle,
+        // and scratches where the page shows through.
+        float r = length(rel);
+        float angle = atan2(rel.y, rel.x);
+        float2 streak = isLeaf ? float2(r * 0.07f, (angle - looks.x) * r * 0.3f) : float2(r * 0.12f, (angle + spin) * r * 0.16f);
+        float fleck = smoothstep(0.74f, 0.79f, pageNoise(streak + float2(float(i) * 9.1f, 3.0f)));
+        float scratch = smoothstep(0.86f, 0.9f, pageNoise(streak * 2.2f + float2(5.0f, float(i) * 4.3f)));
+        float3 fill = gardenInk(looks.y, tomato, green, lavender, marigold, pink);
+        fill = mix(fill, gardenInk(looks.w, tomato, green, lavender, marigold, pink), fleck);
+        fill = mix(fill, field, scratch * 0.85f);
+        rgb = mix(rgb, fill, cover);
+
+        if (!isLeaf) {
+            // The middle: a round of the centre ink, a little rough.
+            float middle = r - breathe * 0.27f + rough * 0.6f;
+            float disc = 1.0f - smoothstep(-0.6f, 0.6f, middle);
+            rgb = mix(rgb, gardenInk(motion.z, tomato, green, lavender, marigold, pink), disc);
+            if (spot.w > 1.5f) {
+                rgb = mix(rgb, pageRGB(faceInk), gardenFace(rel, breathe * 0.27f) * disc);
+            }
+        }
+    }
+    rgb = pageGrain(rgb, position, 0.08f);
+    return pagePixel(rgb, color);
+}
