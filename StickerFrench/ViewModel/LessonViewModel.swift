@@ -59,8 +59,8 @@ final class LessonViewModel {
     static let trayScale: CGFloat = 0.8
     /// Padding inside the tray card.
     static let trayPadding: CGFloat = 16
-    /// Every empty slot is this wide, whatever word belongs there, so slot shapes give nothing away.
-    static let placeholderWidth: CGFloat = 58
+    /// Every blank is this wide, whatever word belongs there, so blanks give nothing away.
+    static let placeholderWidth: CGFloat = 64
     static let liftScale: CGFloat = 1.1
     static let tapSlop: CGFloat = 10
     static let tapMaxDuration: TimeInterval = 0.35
@@ -138,6 +138,11 @@ final class LessonViewModel {
     var targetCount: Int { lesson.targets.count }
     var trayLift: TrayLift { trayMood == .hovering ? .hovering : .none }
 
+    /// The sentence is built word after word: this is the blank the next word goes into.
+    var nextSlot: Int? {
+        (0..<targetCount).first { !isSlotFilled($0) }
+    }
+
     func isSlotFilled(_ slot: Int) -> Bool {
         stickers.contains { $0.slot == slot && placedIDs.contains($0.id) }
     }
@@ -182,7 +187,7 @@ final class LessonViewModel {
     /// VoiceOver value for the tray, e.g. "Je, voudrais, empty, empty".
     var trayAccessibilityValue: String {
         lesson.targets.indices.map { slot in
-            isSlotFilled(slot) ? lesson.targets[slot] : "empty"
+            isSlotFilled(slot) ? lesson.targets[slot] : "blank"
         }
         .joined(separator: ", ")
     }
@@ -362,11 +367,23 @@ final class LessonViewModel {
 
     private func submit(_ id: WordSticker.ID, at translation: CGSize) {
         guard let sticker = stickers.first(where: { $0.id == id }) else { return }
-        if sticker.isTarget {
-            place(sticker)
+        if let slot = sticker.slot {
+            if slot == nextSlot {
+                place(sticker)
+            } else {
+                // Right word, wrong moment: the sentence goes word after word.
+                reject(sticker, at: translation, reason: notYetReason(for: sticker))
+            }
         } else {
-            reject(sticker, at: translation)
+            reject(sticker, at: translation, reason: sticker.reason ?? "Not this one.")
         }
+    }
+
+    private func notYetReason(for sticker: WordSticker) -> String {
+        guard let next = nextSlot, next > 0 else {
+            return "“\(sticker.text)” is in the sentence, but not first. How does it start?"
+        }
+        return "“\(sticker.text)” comes later. What goes after “\(lesson.targets[next - 1])”?"
     }
 
     private func place(_ sticker: WordSticker) {
@@ -385,9 +402,8 @@ final class LessonViewModel {
         if remaining == 0 { celebrate() }
     }
 
-    private func reject(_ sticker: WordSticker, at translation: CGSize) {
+    private func reject(_ sticker: WordSticker, at translation: CGSize, reason: String) {
         let id = sticker.id
-        let reason = sticker.reason ?? "Not this one."
 
         // Stays where it was dropped, still lifted, while it shakes.
         animate(Motion.lift) {

@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The card the sentence gets built in. Empty slots are all the same size, so their shapes
-/// give nothing away; a placed word takes its own width and the sentence reflows around it.
+/// The card the sentence gets built in, word after word. Each word to come is a blank: a short
+/// underline, all the same length, so they give nothing away. The next blank has a blinking
+/// caret. A placed word takes its own width and the sentence reflows around it.
 ///
 /// Placed stickers are not drawn here. They stay on the sticker layer and fly to the slot
 /// rects the model computes, the same rects these placeholders use, so the sticker landing
@@ -15,10 +16,11 @@ struct TrayView: View {
         let mood = model.trayMood
         let lift = model.trayLift
         let rects = model.slotRects
+        let next = model.nextSlot
 
         ZStack(alignment: .topLeading) {
             ForEach(Array(rects.enumerated()), id: \.offset) { slot, rect in
-                SlotPlaceholder(number: slot + 1, mood: mood)
+                WordBlank(isNext: slot == next, mood: mood)
                     .frame(width: rect.width, height: rect.height)
                     .opacity(model.isSlotFilled(slot) ? 0 : 1)
                     .position(x: rect.midX, y: rect.midY)
@@ -78,43 +80,44 @@ private struct TrayCard: View {
     }
 }
 
-/// An empty slot: a small, uniform cream socket with its number. Every slot looks the same,
-/// whichever word belongs in it.
-private struct SlotPlaceholder: View {
-    let number: Int
+/// A word still to come: a short underline, the same for every word. The next one is cobalt,
+/// with a blinking caret, like the cursor when you type.
+private struct WordBlank: View {
+    let isNext: Bool
     let mood: LessonViewModel.TrayMood
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        shape
-            .fill(fill)
-            .overlay {
-                shape.strokeBorder(stroke, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [5, 4]))
+        ZStack(alignment: .bottomLeading) {
+            Capsule()
+                .fill(lineColor)
+                .frame(height: isNext ? 4 : 3.5)
+
+            if isNext {
+                Capsule()
+                    .fill(accent)
+                    .frame(width: 3, height: 26)
+                    .offset(x: 2, y: -7)
+                    .phaseAnimator([true, false]) { caret, visible in
+                        caret.opacity(reduceMotion || visible ? 1 : 0)
+                    } animation: { visible in
+                        // Hold, then a quick fade: a text cursor, not a pulse.
+                        Animation.spring(response: 0.18, dampingFraction: 1).delay(visible ? 0.55 : 0.35)
+                    }
             }
-            .overlay {
-                Text("\(number)")
-                    .font(.rounded(.subheadline, weight: .bold))
-                    .foregroundStyle(numberColor)
-            }
-    }
-
-    private var fill: Color {
-        switch mood {
-        case .hovering: Palette.cobalt.opacity(0.07)
-        case .error: Palette.error.opacity(0.07)
-        case .idle, .solved: Palette.paper
         }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 9)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 
-    private var stroke: Color {
-        switch mood {
-        case .hovering: Palette.cobalt.opacity(0.55)
-        case .error: Palette.error.opacity(0.5)
-        case .idle, .solved: Palette.line.opacity(0.8)
-        }
+    private var accent: Color {
+        mood == .error ? Palette.error : Palette.cobalt
     }
 
-    private var numberColor: Color {
-        mood == .hovering ? Palette.cobalt.opacity(0.7) : Palette.line
+    private var lineColor: Color {
+        if isNext { return accent.opacity(mood == .hovering ? 1 : 0.55) }
+        return Palette.line.opacity(mood == .hovering ? 0.9 : 0.7)
     }
 }

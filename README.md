@@ -39,8 +39,8 @@ current one.
 | Press | The sticker lifts: scales to 1.1, straightens to 0°, the shadow deepens, light haptic |
 | Drag | Follows the finger 1:1 and swings a few degrees with horizontal velocity |
 | Over the tray | The tray glows blue and lifts; placed stickers ride along |
-| Correct drop | Springs into its own slot (any order) with a little overshoot, progress steps up, success haptic |
-| Wrong drop | Shakes, tray flashes red, springs back to its spot and tilt, error haptic, the hint shows the decoy's "why" |
+| Correct drop | The next word in the sentence springs into the next blank with a little overshoot, the progress bar steps up, success haptic |
+| Wrong drop | Shakes, the tray flashes red, the sticker springs back to its spot, error haptic. A decoy shows its "why" line; a right word too early says what comes first |
 | Drop elsewhere | Springs home, no penalty |
 | Tap | Same as dropping on the tray (also the VoiceOver path) |
 | Win | Decoys fall off one by one under gravity, the sentence wiggles, "Parfait !" slaps on, and the hint turns into Replay and Continue |
@@ -97,8 +97,9 @@ every style appears equally often. Every sticker is a single line.
   lift to placed stickers, so they move with the tray.
 - **Springs only.** All constants are in `Support/Motion.swift`. The decoy fall is real
   ballistics (a small hop, then gravity, driven by `TimelineView`) rather than a tween.
-- **A tray that gives nothing away.** Empty slots are all the same small size, so you can't
-  match words by shape. A placed word takes its own width and the sentence reflows in the same
+- **A tray that gives nothing away.** The sentence is built word after word. Each word still to
+  come is a blank, an underline of the same length, so you can't match words by shape; the
+  next blank has a blinking caret. A placed word takes its own width and the sentence reflows in the same
   spring. The model computes the slot layout (`BoardLayout.sentenceRows`) and reserves the
   tray's tallest possible height up front, so the board never shifts mid-game.
 - **1:1 drag.** The finger's offset sits in a scoped `transaction` that strips animation while
