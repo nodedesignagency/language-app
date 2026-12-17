@@ -1,11 +1,12 @@
 import SwiftUI
 
 /// The sticker sentence builder. Read the English, build it in French by dragging the
-/// right word stickers into the tray. The stickers drop in from above the screen when it
-/// opens; decoys bounce back with a "why" line.
+/// right word stickers into the tray. The stickers rain down from above the screen into a pile
+/// at the bottom when it opens; wrong ones get tossed back onto it with a "why" line.
 ///
-/// Layers, back to front: paper → header, tray and hint → decoration → word stickers →
-/// "Parfait !". Every layer shares the `.lesson` coordinate space.
+/// Layers, back to front: paper → header, tray and feedback line → the board (decorations and
+/// word stickers) → "Parfait !" → Replay and Continue. Every layer shares the `.lesson`
+/// coordinate space.
 struct LessonView: View {
     @State private var model: LessonViewModel
     private let onClose: () -> Void
@@ -41,7 +42,11 @@ struct LessonView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 22)
 
-                // The sticker board: an empty region the stickers are scattered over.
+                FeedbackLine(feedback: model.feedback, bump: model.feedbackCount, isHolding: model.drag != nil)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+
+                // The board: the stickers rain down into a pile at the bottom of the screen.
                 Color.clear
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .onGeometryChange(for: CGRect.self) { proxy in
@@ -49,24 +54,23 @@ struct LessonView: View {
                     } action: { frame in
                         model.updateBoard(frame)
                     }
-
-                HintBar(
-                    feedback: model.feedback,
-                    bump: model.feedbackCount,
-                    isHolding: model.drag != nil,
-                    onReplay: { model.replay() },
-                    onContinue: onContinue
-                )
-                .padding(.horizontal, 16)
-                .padding(.bottom, 6)
+                    .ignoresSafeArea(edges: .bottom)
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
 
-            DecorLayer(model: model)
             StickerLayer(model: model)
             ParfaitOverlay(model: model)
+
+            SolvedButtons(isShown: model.feedback == .solved, onReplay: { model.replay() }, onContinue: onContinue)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
         .coordinateSpace(.lesson)
+        // The pile reaches the bottom edge: a swipe up from a low sticker picks it up instead of
+        // going home.
+        .defersSystemGestures(on: .bottom)
         .preferredColorScheme(.light)
         .sensoryFeedback(.impact(weight: .light), trigger: model.liftEvents)
         .sensoryFeedback(.success, trigger: model.successEvents)
