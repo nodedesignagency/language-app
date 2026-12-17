@@ -9,17 +9,30 @@ import SwiftUI
 /// coordinate space.
 struct LessonView: View {
     @State private var model: LessonViewModel
+    /// The session's name, centered in the top bar.
+    private let title: String
     private let onClose: () -> Void
     private let onContinue: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(lesson: Lesson, onClose: @escaping () -> Void = {}, onContinue: @escaping () -> Void = {}) {
-        self.init(model: LessonViewModel(lesson: lesson), onClose: onClose, onContinue: onContinue)
+    init(
+        lesson: Lesson,
+        title: String = "Daily practice",
+        onClose: @escaping () -> Void = {},
+        onContinue: @escaping () -> Void = {}
+    ) {
+        self.init(model: LessonViewModel(lesson: lesson), title: title, onClose: onClose, onContinue: onContinue)
     }
 
-    init(model: LessonViewModel, onClose: @escaping () -> Void = {}, onContinue: @escaping () -> Void = {}) {
+    init(
+        model: LessonViewModel,
+        title: String = "Daily practice",
+        onClose: @escaping () -> Void = {},
+        onContinue: @escaping () -> Void = {}
+    ) {
         _model = State(initialValue: model)
+        self.title = title
         self.onClose = onClose
         self.onContinue = onContinue
     }
@@ -30,13 +43,13 @@ struct LessonView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                TopBar(title: model.lesson.instruction, onClose: onClose)
+                TopBar(title: title, onClose: onClose)
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
 
-                PromptHeader(prompt: model.lesson.prompt)
+                PromptHeader(instruction: model.lesson.instruction, prompt: model.lesson.prompt)
                     .padding(.horizontal, 28)
-                    .padding(.top, 14)
+                    .padding(.top, 16)
 
                 TrayView(model: model)
                     .padding(.horizontal, 16)

@@ -71,7 +71,7 @@ StickerFrench/
     PeelEffect.swift               The peel: the part still stuck, and the flap folded back over it
     StickerLayer.swift             The board: physics poses, gestures, shake, wiggle and the fall
     TrayView.swift                 Tray box, dotted spots, flow layout
-    TopBar.swift                   Close + instruction bar, prompt header, feedback line, buttons
+    TopBar.swift                   Glass close + title bar, prompt header, feedback line, buttons
     DecorLayer.swift               Decoration stickers (they join the pile), paper background
     ParfaitSticker.swift           The win collage
     Shapes.swift                   Sparkle, blob, heart
@@ -157,8 +157,10 @@ every style appears equally often. Every sticker is a single line.
   ambient). Big text inflates more than small text, so short words stay readable.
 - **Surfaces:** cards share one `SoftCard`, with a warm-white-to-tint fill, a white inner
   highlight on top, a hairline border that deepens toward the bottom, and layered shadows.
-- **Top bar:** only the close button, with "Make it in French" centered beside it. No progress
-  bar or counter: the tray already shows how far the sentence has got.
+- **Top bar:** a glass close button (real Liquid Glass on iOS 26, a paper-glass stand-in on
+  iOS 17–18 or Xcode 16) and the session's name, "Daily practice", centered like a navigation
+  title. No progress bar or counter: the tray already shows how far the sentence has got.
+- **Prompt:** "Make it in French" sits right on top of the sentence, as one group.
 - **Tray:** an empty off-white cardstock box seen from above, with a rounded rim and ~15 pt
   walls (`TrayBox` in the asset catalog, generated in Magnific at 370 × 115 pt, @2x and @3x).
   It's nine-sliced, so the corners never stretch on other widths or sentence heights. Hover,
