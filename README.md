@@ -73,7 +73,7 @@ StickerFrench/
     StickerLayer.swift             The board: physics poses, gestures, shake, wiggle and the fall
     TrayView.swift                 Tray box, dotted spots, flow layout
     TopBar.swift                   Glass close + title bar, feedback line, buttons
-    PromptNote.swift               The prompt on a torn notepad sheet, with two sheets behind it
+    PromptNote.swift               The prompt on a taped paper slip (or the kept notepad-sheet look)
     DecorLayer.swift               Decoration stickers (they join the pile), paper background
     ParfaitSticker.swift           The win collage
     Shapes.swift                   Sparkle, blob, heart
@@ -169,11 +169,13 @@ every style appears equally often. Every sticker is a single line.
 - **Top bar:** a glass close button (real Liquid Glass on iOS 26, a paper-glass stand-in on
   iOS 17–18 or Xcode 16) and the session's name, "Daily practice", centered like a navigation
   title. No progress bar or counter: the tray already shows how far the sentence has got.
-- **Prompt:** "Make it in French" and the sentence, left-aligned on a sheet torn off a spiral
-  notepad (`PromptNote.swift`): a row of keyhole punches along the top edge, each a hole with a
-  slit up to where it tore. Two more sheets fan out behind it, periwinkle at the top left and
-  warm sand at the bottom right, and show through the punches. Drawn as one outline in SwiftUI
-  (not a bitmap), so it stays crisp and grows with longer sentences.
+- **Prompt:** "Make it in French" and the sentence, centered on a small paper slip tilted a
+  touch to the left, held on by a strip of periwinkle washi tape across the middle of its top
+  edge (`PromptNote.swift`). The tape is a photo (`WashiTape` in the asset catalog, generated in
+  Magnific: torn ends, paper fibers, 108 × 32 pt at @2x and @3x); the slip is drawn, so it grows
+  with longer sentences. A second look is kept, not in use: a sheet torn off a spiral notepad
+  with keyhole punches and two sheets fanned out behind it. Pass `style: .notepad` to
+  `PromptHeader` to bring it back; the "Prompt styles" preview shows both.
 - **Tray:** an empty off-white cardstock box seen from above, with a rounded rim and ~15 pt
   walls (`TrayBox` in the asset catalog, generated in Magnific at 370 × 115 pt, @2x and @3x).
   It's nine-sliced, so the corners never stretch on other widths or sentence heights. Hover,

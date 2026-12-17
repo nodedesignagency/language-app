@@ -1,10 +1,106 @@
 import SwiftUI
 
-/// What to do, then the sentence to translate, written on a sheet torn off a spiral notepad.
-/// A row of keyhole punches runs along its top edge, and two more sheets (periwinkle and warm
-/// sand) fan out behind it at different angles, so it reads as a little pile of notes on the
-/// page. The punches are real cut-outs: the sheets behind (or the page) show through them.
+/// How the prompt is presented.
+enum PromptStyle {
+    /// A paper slip, a little crooked, held on by a strip of periwinkle washi tape. The default.
+    case tapedNote
+    /// A sheet torn off a spiral notepad, with two sheets fanned out behind it. Kept in case the
+    /// owner wants it back: pass it to `PromptHeader`.
+    case notepad
+}
+
+/// What to do ("Make it in French"), then the sentence to translate, written on paper.
 struct PromptHeader: View {
+    let instruction: String
+    let prompt: String
+    var style: PromptStyle = .tapedNote
+
+    var body: some View {
+        Group {
+            switch style {
+            case .tapedNote: TapedNote(instruction: instruction, prompt: prompt)
+            case .notepad: NotepadNote(instruction: instruction, prompt: prompt)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: - Taped note
+
+/// The sentence on a small paper slip, centered, tilted a touch to the left, held to the page by
+/// a strip of periwinkle washi tape across the middle of its top edge. The tape is a real photo
+/// (`WashiTape` in the asset catalog, generated in Magnific: torn ends, paper fibers); the slip
+/// is drawn, so it grows with longer sentences.
+private struct TapedNote: View {
+    let instruction: String
+    let prompt: String
+
+    /// The tape's size on screen. The asset is cut to this, at @2x and @3x.
+    private static let tapeSize = CGSize(width: 108, height: 32)
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(instruction)
+                .font(.rounded(.subheadline, weight: .semibold))
+                .foregroundStyle(Palette.inkSoft)
+
+            Text(prompt)
+                .font(.rounded(.title, weight: .bold))
+                .foregroundStyle(Palette.ink)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 22)
+        .padding(.top, 28) // clear of the tape
+        .padding(.bottom, 22)
+        .background { PaperSlip() }
+        .overlay(alignment: .top) {
+            // Half on the paper, half on the page, at a slightly different angle to the slip.
+            Image("WashiTape")
+                .resizable()
+                .frame(width: Self.tapeSize.width, height: Self.tapeSize.height)
+                .opacity(0.92)
+                .shadow(color: Palette.shadow.opacity(0.12), radius: 0.5, x: 0, y: 0.5)
+                .rotationEffect(.degrees(5))
+                .offset(y: -Self.tapeSize.height / 2 - 1)
+                .accessibilityHidden(true)
+        }
+        .rotationEffect(.degrees(-1.5))
+        // A slip, not a card: narrower than the tray below it.
+        .padding(.horizontal, 8)
+    }
+}
+
+/// A plain slip of paper: crisp white, a touch warmer toward the bottom, a bright top edge, a
+/// hairline that deepens toward the bottom, and the usual warm contact, short and ambient
+/// shadows.
+private struct PaperSlip: View {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+        shape
+            .fill(LinearGradient(colors: [Color(hex: 0xFDFCFA), Color(hex: 0xF6F3EE)], startPoint: .top, endPoint: .bottom))
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(colors: [.white, Palette.shadow.opacity(0.16)], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.8
+                )
+            }
+            .softShadow()
+    }
+}
+
+// MARK: - Notepad sheet (kept, not in use)
+
+/// The sentence on a sheet torn off a spiral notepad. A row of keyhole punches runs along its
+/// top edge, and two more sheets (periwinkle and warm sand) fan out behind it at different
+/// angles, so it reads as a little pile of notes on the page. The punches are real cut-outs:
+/// the sheets behind (or the page) show through them.
+private struct NotepadNote: View {
     let instruction: String
     let prompt: String
 
@@ -27,8 +123,6 @@ struct PromptHeader: View {
         .padding(.bottom, 20)
         .background { PaperSheet() }
         .background { BackSheets() }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -128,3 +222,15 @@ struct NotepadSheet: Shape {
         return path
     }
 }
+
+#if DEBUG
+#Preview("Prompt styles") {
+    VStack(spacing: 56) {
+        PromptHeader(instruction: "Make it in French", prompt: "I'd like a coffee, please.")
+        PromptHeader(instruction: "Make it in French", prompt: "My friend is very nice.", style: .notepad)
+    }
+    .padding(24)
+    .frame(maxHeight: .infinity)
+    .background(Palette.page)
+}
+#endif

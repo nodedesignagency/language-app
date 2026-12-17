@@ -47,15 +47,15 @@ struct LessonView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
 
-                // The sentence on a torn notepad sheet. Room to breathe around it: the sheets
-                // fanned out behind it reach about 15 pt above and below.
+                // The sentence on a taped paper slip (`style: .notepad` brings back the torn
+                // notepad sheet). Room to breathe around it: the tape sticks out ~17 pt above.
                 PromptHeader(instruction: model.lesson.instruction, prompt: model.lesson.prompt)
                     .padding(.horizontal, 24)
-                    .padding(.top, 30)
+                    .padding(.top, 36)
 
                 TrayView(model: model)
                     .padding(.horizontal, 16)
-                    .padding(.top, 32)
+                    .padding(.top, 30)
 
                 FeedbackLine(feedback: model.feedback, bump: model.feedbackCount, isHolding: model.drag != nil)
                     .padding(.horizontal, 20)
