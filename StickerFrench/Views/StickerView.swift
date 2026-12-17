@@ -11,12 +11,17 @@ struct StickerView: View, Equatable {
     let style: StickerStyle
     var variant: UInt64 = 0
     var lifted = false
+    /// Peeled off the sheet while held: a corner folds back to show the backing.
+    var peel: StickerPeel = .flat
 
     static let fontSize = WordSticker.fontSize
 
     var body: some View {
         PuffyLabel(lines: [text], fontSize: Self.fontSize, ink: style.ink)
-        .stickerShadow(lifted: lifted)
+            .modifier(PeelEffect(peel: peel))
+            // Peels up quickly under the finger; smooths flat a little more slowly where it lands.
+            .animation(peel.amount > 0 ? Motion.peel : Motion.layDown, value: peel)
+            .stickerShadow(lifted: lifted)
     }
 }
 

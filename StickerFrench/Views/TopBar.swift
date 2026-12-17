@@ -1,75 +1,89 @@
 import SwiftUI
 
-/// Close button, one progress segment per word, and a "0/4" counter.
+/// A glass close button, and the session's name ("Daily practice") centered in the bar like a
+/// navigation title. No progress up here: the tray already shows the sentence being built.
 struct TopBar: View {
-    let placed: Int
-    let total: Int
+    let title: String
     let onClose: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 8) {
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Palette.inkSoft)
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(Palette.control))
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Palette.ink)
                     .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .contentShape(Circle())
             }
-            .buttonStyle(SquishStyle())
+            .buttonStyle(GlassCircleButtonStyle())
             .accessibilityLabel("Close lesson")
 
-            SegmentedProgress(placed: placed, total: total)
-                .frame(height: 6)
-                .accessibilityElement()
-                .accessibilityLabel("Progress")
-                .accessibilityValue("\(placed) of \(total) words placed")
-
-            Text("\(placed)/\(total)")
-                .font(.rounded(.footnote, weight: .semibold))
-                .monospacedDigit()
-                .contentTransition(.numericText(value: Double(placed)))
+            Text(title)
+                .font(.rounded(.headline, weight: .semibold))
                 .foregroundStyle(Palette.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(Capsule().fill(Palette.control))
-                .accessibilityHidden(true) // the progress bar already says this
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .accessibilityAddTraits(.isHeader)
+
+            // Same width as the close button, so the title sits on the screen's center line.
+            Color.clear
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
         }
-        .animation(reduceMotion ? Motion.snap : Motion.progress, value: placed)
     }
 }
 
-private struct SegmentedProgress: View {
-    let placed: Int
-    let total: Int
+/// A round glass button. On iOS 26 it's real Liquid Glass: it picks up the paper behind it
+/// and swells and glints under the finger. Built with an older SDK, or running on iOS 17–18,
+/// it's a paper-glass stand-in: a milky translucent disc with a bright rim at the top that
+/// fades toward the bottom, a warm contact shadow, and a small squish when pressed.
+struct GlassCircleButtonStyle: ButtonStyle {
+    @ViewBuilder
+    func makeBody(configuration: Configuration) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            configuration.label
+                .glassEffect(.regular.interactive(), in: .circle)
+        } else {
+            PaperGlassCircle(isPressed: configuration.isPressed) { configuration.label }
+        }
+        #else
+        PaperGlassCircle(isPressed: configuration.isPressed) { configuration.label }
+        #endif
+    }
+}
+
+private struct PaperGlassCircle<Label: View>: View {
+    let isPressed: Bool
+    @ViewBuilder let label: Label
 
     var body: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<max(total, 1), id: \.self) { index in
-                Capsule()
-                    .fill(index < placed ? Palette.accent : Palette.control)
-                    .overlay(alignment: .top) {
-                        Capsule()
-                            .fill(.white.opacity(index < placed ? 0.35 : 0))
-                            .frame(height: 2)
-                            .padding(.horizontal, 3)
-                            .padding(.top, 1)
+        label
+            .background {
+                Circle()
+                    .fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.34)], startPoint: .top, endPoint: .bottom))
+                    .overlay {
+                        Circle().strokeBorder(
+                            LinearGradient(colors: [.white.opacity(0.95), Palette.shadow.opacity(0.14)], startPoint: .top, endPoint: .bottom),
+                            lineWidth: 1
+                        )
                     }
             }
-        }
+            .softShadow(lifted: isPressed ? 0 : 0.15)
+            .scaleEffect(isPressed ? 0.9 : 1)
+            .animation(Motion.lift, value: isPressed)
     }
 }
 
-/// A small label, then the sentence to translate, big and centered.
+/// What to do, then the sentence to translate, as one centered group: a small label sitting
+/// right on top of the big sentence.
 struct PromptHeader: View {
     let instruction: String
     let prompt: String
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             Text(instruction)
                 .font(.rounded(.subheadline, weight: .semibold))
                 .foregroundStyle(Palette.inkSoft)
@@ -218,15 +232,6 @@ struct PillButtonStyle: ButtonStyle {
             }
             .softShadow(tint: kind == .primary ? Palette.accent : Palette.shadow, lifted: configuration.isPressed ? 0 : 0.3)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(Motion.lift, value: configuration.isPressed)
-    }
-}
-
-/// Small press feedback for icon buttons.
-struct SquishStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.88 : 1)
             .animation(Motion.lift, value: configuration.isPressed)
     }
 }

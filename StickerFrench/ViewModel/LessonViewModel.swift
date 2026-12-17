@@ -62,6 +62,8 @@ final class LessonViewModel {
         var startedAt: Date = .now
         /// Set by previews; any real touch clears it.
         var isSynthetic = false
+        /// The furthest the finger has pulled, in points: the sticker peels off as it grows.
+        var pulled: CGFloat = 0
     }
 
     struct TrayLift: Equatable {
@@ -123,6 +125,9 @@ final class LessonViewModel {
     private(set) var shakeCounts: [WordSticker.ID: Int] = [:]
     /// The last sticker touched stays on top while it travels.
     private(set) var topID: WordSticker.ID?
+    /// Which corner of each sticker lifts when it's peeled: the one nearest the finger that
+    /// picked it up. Kept after the drag, so the same corner smooths flat where it lands.
+    private(set) var peelCorners: [WordSticker.ID: CGPoint] = [:]
 
     // MARK: - Board
 
@@ -352,8 +357,24 @@ final class LessonViewModel {
             wiggleCount: sticker.isTarget ? celebrateCount : 0,
             wiggleDelay: Double(sticker.slot ?? 0) * 0.07,
             trayLift: lift,
-            fall: fall
+            fall: fall,
+            peel: peel(for: id, isDragging: isDragging, isLifted: isLifted)
         )
+    }
+
+    /// Pressed, a corner lifts; pulled, it peels off; carried or shaking, it stays peeled;
+    /// anywhere else (in the pile, in its slot) it lies flat. Never under Reduce Motion.
+    private func peel(for id: WordSticker.ID, isDragging: Bool, isLifted: Bool) -> StickerPeel {
+        let corner = peelCorners[id] ?? CGPoint(x: StickerPeel.defaultDirection.dx, y: StickerPeel.defaultDirection.dy)
+        var amount = 0.0
+        if reduceMotion {
+            amount = 0
+        } else if isDragging, let drag {
+            amount = drag.isSynthetic ? 1 : StickerPeel.amount(pulled: Double(drag.pulled))
+        } else if isLifted {
+            amount = 1
+        }
+        return StickerPeel(amount: amount, dx: Double(corner.x), dy: Double(corner.y))
     }
 
     func decorStates() -> [DecorRenderState] {
@@ -392,7 +413,8 @@ final class LessonViewModel {
 
     // MARK: - Gestures
 
-    func dragChanged(_ id: WordSticker.ID, translation: CGSize, velocity: CGSize) {
+    /// `startLocation` is where the finger came down (`.lesson` space): that corner peels up.
+    func dragChanged(_ id: WordSticker.ID, translation: CGSize, velocity: CGSize, startLocation: CGPoint? = nil) {
         if let current = drag, current.isSynthetic {
             pendingPreviewDrag = nil
             returnHome(current.id)
@@ -401,6 +423,7 @@ final class LessonViewModel {
         if drag == nil {
             guard canPickUp(id), let origin = poses[id] else { return }
             topID = id
+            peelCorners[id] = peelCorner(for: id, origin: origin, touching: startLocation)
             animate(Motion.lift) {
                 liftedIDs.insert(id)
                 drag = Drag(id: id, hold: Hold(origin: origin))
@@ -411,6 +434,7 @@ final class LessonViewModel {
         // A second finger on another sticker is ignored until the first one lets go.
         guard var current = drag, current.id == id else { return }
         current.hold.translation = translation
+        current.pulled = max(current.pulled, hypot(translation.width, translation.height))
         if !reduceMotion {
             let target = max(-10, min(10, Double(velocity.width) / 110))
             current.tilt += (target - current.tilt) * 0.5
@@ -706,6 +730,22 @@ final class LessonViewModel {
         }
     }
 
+    /// The finger's spot as a direction from the sticker's middle, in the sticker's own
+    /// (unscaled, untilted) points. `origin` is where it sat in the pile.
+    private func peelCorner(for id: WordSticker.ID, origin: Pose, touching location: CGPoint?) -> CGPoint {
+        let fallback = StickerPeel.defaultDirection
+        guard let location, let size = stickerSizes[id], boardScale > 0
+        else { return CGPoint(x: fallback.dx, y: fallback.dy) }
+        let angle = origin.angle * .pi / 180
+        let x = Double(location.x - origin.center.x), y = Double(location.y - origin.center.y)
+        let local = CGPoint(
+            x: (x * cos(angle) + y * sin(angle)) / Double(boardScale),
+            y: (-x * sin(angle) + y * cos(angle)) / Double(boardScale)
+        )
+        let direction = StickerPeel.direction(touch: local, size: size)
+        return CGPoint(x: direction.dx, y: direction.dy)
+    }
+
     // MARK: - Private: layout and the world
 
     private func slotCenter(_ slot: Int) -> CGPoint? {
@@ -948,6 +988,8 @@ struct StickerRenderState: Identifiable, Equatable {
     var trayLift: LessonViewModel.TrayLift
     /// Set while it falls off the board at the end.
     var fall: FallParams?
+    /// How far it's peeled off the sheet, and from which corner.
+    var peel: StickerPeel
 }
 
 /// A decoration sticker's frame on the board.

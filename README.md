@@ -30,7 +30,7 @@ To choose one, pass its name: `./scripts/run.sh "iPhone 16"`. You can also open
 
 Previews live in `StickerFrench/Previews/LessonPreviews.swift`: **Start**, **Mid-drag**, **Solved**
 (plus a second lesson). `StickerView.swift` has an **All materials** preview of the six sticker
-styles.
+styles, and `PeelEffect.swift` a **Peel** preview of a sticker peeling.
 
 In the demo app, **Continue** moves to the next sample lesson and the close button restarts the
 current one.
@@ -40,12 +40,12 @@ current one.
 | Action | What happens |
 | --- | --- |
 | Open | Stickers and decorations rain down from above the screen in loose waves, land, tumble and settle into a pile at the bottom of the screen. Stickers can be picked up once the pile has landed |
-| Press | The sticker lifts out of the pile: scales to 1.1, straightens to 0°, the shadow deepens, light haptic. The rest of the pile stays put |
-| Drag | Follows the finger 1:1 and swings a few degrees with horizontal velocity |
+| Press | The sticker lifts out of the pile: scales to 1.1, straightens to 0°, the shadow deepens, light haptic. The rest of the pile stays put. The end under your finger starts to peel up at a corner, showing the white backing |
+| Drag | Follows the finger 1:1 and swings a few degrees with horizontal velocity. The first 30 pt of pull peel it further off; it stays peeled while you carry it |
 | Over the tray | The tray glows blue and lifts; placed stickers ride along |
-| Correct drop | The next word in the sentence springs into the next blank with a little overshoot, the progress bar steps up, success haptic |
-| Wrong drop | Shakes, the tray flashes red, the sticker springs back to its spot in the pile, error haptic. A decoy shows its "why" line under the tray; a right word too early says what comes first |
-| Drop elsewhere | Springs back to its spot in the pile, no penalty |
+| Correct drop | The next word in the sentence springs into the next blank with a little overshoot and smooths flat as it lands, success haptic |
+| Wrong drop | Shakes (still peeled), the tray flashes red, then the sticker smooths flat as it springs back to its spot in the pile, error haptic. A decoy shows its "why" line under the tray; a right word too early says what comes first |
+| Drop elsewhere | Smooths flat and springs back to its spot in the pile, no penalty |
 | Tap | Same as dropping on the tray (also the VoiceOver path) |
 | Win | The pile breaks up and falls off the bottom of the screen, the sentence wiggles, "Parfait !" slaps on, and Replay and Continue appear at the bottom |
 | Replay | The sentence is knocked out of the tray and tumbles down, and everything else rains down again on top |
@@ -60,6 +60,7 @@ StickerFrench/
     WordSticker.swift              Sticker, style enum, the fall at the end
     StickerPhysics.swift           The pile's rigid-body world (a Box2D-Lite port) and poses
     StickerShape.swift             Puffy metrics, and where each sticker's vinyl sits in its frame
+    StickerPeel.swift              Which corner peels and how far, and the fold line's geometry
     BoardLayout.swift              Seeded styles and tilts, the drop plan, decorations, tray rows
     Decor.swift                    Non-interactive decoration kinds
     SeededGenerator.swift          SplitMix64, so every board is reproducible
@@ -68,9 +69,10 @@ StickerFrench/
     LessonView.swift               The screen
     StickerView.swift              Puffy sticker recipe: words, symbols, blob characters
     Baked.swift                    Draws a sticker once into a cached bitmap, so it moves smoothly
+    PeelEffect.swift               The peel: the part still stuck, and the flap folded back over it
     StickerLayer.swift             The board: physics poses, gestures, shake, wiggle and the fall
     TrayView.swift                 Tray box, dotted spots, flow layout
-    TopBar.swift                   Close, progress, counter, prompt header, feedback line, buttons
+    TopBar.swift                   Glass close + title bar, prompt header, feedback line, buttons
     DecorLayer.swift               Decoration stickers (they join the pile), paper background
     ParfaitSticker.swift           The win collage
     Shapes.swift                   Sparkle, blob, heart
@@ -126,14 +128,24 @@ every style appears equally often. Every sticker is a single line.
   and the sentence reflows snugly in the same spring. The model computes the layout
   (`BoardLayout.sentenceRows`) and reserves the tray's tallest possible height up front, so the
   board never shifts mid-game.
+- **The peel.** Word stickers are wide and short, so a held sticker peels from the end
+  nearest your finger, with a fold line that runs almost top to bottom and leans 8–24° toward
+  the corner under it. The flap folds back across the word instead of flipping up off it.
+  `PeelEffect` clips the sticker at the fold line, then draws the peeled part mirrored over it:
+  the sticker's own outline in its white backing, a little darker where it bends and catching
+  the light just after, with a crisp contact shadow and a short soft one under it. About a
+  seventh of the word lifts (9–24 pt past a 5 pt lead), so even "un" stays readable. The peel
+  springs up quickly (`Motion.peel`) and smooths flat a little more slowly, with no bounce
+  (`Motion.layDown`), wherever the sticker lands.
 - **1:1 drag.** The finger's offset sits in a scoped `transaction` that strips animation while
   dragging, so a tray hover spring can never add lag to it.
 - **Performance.** Each puffy sticker is a few hundred stamped glyph draws, so it's drawn once
   into a bitmap (`Baked`, cached per sticker) and the bitmap is what moves. Without that, the
   drop ran at a handful of frames a second. Shadows stay live on top of the bitmap, so the lift
   still animates them. `StickerView` is `Equatable` and value-only, so stickers that aren't
-  moving skip body updates during a drag.
-- **Reduce Motion.** No drop, fall, shake, wiggle or velocity tilt. The pile is worked out
+  moving skip body updates during a drag. The peel reuses the same bitmap for the part still
+  stuck and for the flap, so peeling draws no extra stickers.
+- **Reduce Motion.** No drop, fall, shake, wiggle, peel or velocity tilt. The pile is worked out
   instantly and fades in; when it changes, everything snaps to where it would settle. The win
   state fades in.
 - **Accessibility.** Each word is a button whose activation drops it on the tray. VoiceOver
@@ -152,6 +164,10 @@ every style appears equally often. Every sticker is a single line.
   ambient). Big text inflates more than small text, so short words stay readable.
 - **Surfaces:** cards share one `SoftCard`, with a warm-white-to-tint fill, a white inner
   highlight on top, a hairline border that deepens toward the bottom, and layered shadows.
+- **Top bar:** a glass close button (real Liquid Glass on iOS 26, a paper-glass stand-in on
+  iOS 17–18 or Xcode 16) and the session's name, "Daily practice", centered like a navigation
+  title. No progress bar or counter: the tray already shows how far the sentence has got.
+- **Prompt:** "Make it in French" sits right on top of the sentence, as one group.
 - **Tray:** an empty off-white cardstock box seen from above, with a rounded rim and ~15 pt
   walls (`TrayBox` in the asset catalog, generated in Magnific at 370 × 115 pt, @2x and @3x).
   It's nine-sliced, so the corners never stretch on other widths or sentence heights. Hover,
