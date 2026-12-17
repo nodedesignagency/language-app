@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The card the sentence gets built in, word after word. Each word still to come is a dotted
-/// underline, all the same length, so they give nothing away; the next one breathes in
-/// periwinkle. A placed word takes its own width and the sentence reflows.
+/// The open box the sentence gets built in, word after word. Each word still to come is a
+/// dotted underline on the box's floor, all the same length, so they give nothing away; the
+/// next one breathes in periwinkle. A placed word takes its own width and the sentence reflows.
 ///
 /// Placed stickers are not drawn here. They stay on the sticker layer and fly to the slot
 /// rects the model computes, the same rects these blanks use, so the sticker landing and the
@@ -28,7 +28,7 @@ struct TrayView: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: model.trayHeight)
-        .background { SoftCard(tint: tint(for: mood), cornerRadius: 28, emphasis: emphasis(for: mood)) }
+        .background { TrayBox(tint: tint(for: mood), emphasis: emphasis(for: mood)) }
         .scaleEffect(lift.scale)
         .offset(y: lift.y)
         .animation(reduceMotion ? Motion.snap : Motion.tray, value: mood)
@@ -56,6 +56,33 @@ struct TrayView: View {
         case .hovering, .error: 1
         case .solved: 0.6
         }
+    }
+}
+
+/// An empty cardstock box seen from above (`TrayBox` in the asset catalog, generated in
+/// Magnific). Its walls are about 15 pt, just inside the tray's 14 pt padding plus a sticker's
+/// invisible margin, so words land on the floor. The image is drawn for a 370 × 115 pt tray
+/// (iPhone 16 Pro, two-row sentence) and nine-sliced: the 22 pt corners, which hold the
+/// diagonal seams, never stretch, so it fits any width and sentence height.
+private struct TrayBox: View {
+    var tint: Color
+    /// 0 at rest, 1 when it's the active drop target or flashing an error.
+    var emphasis: CGFloat
+
+    var body: some View {
+        let box = Image("TrayBox")
+            .resizable(capInsets: EdgeInsets(top: 22, leading: 22, bottom: 22, trailing: 22), resizingMode: .stretch)
+
+        box
+            .overlay {
+                // Mood: a wash of the tint over the box only, like colored light on the card.
+                tint
+                    .opacity(0.12 * emphasis)
+                    .blendMode(.multiply)
+                    .mask { box }
+            }
+            .softShadow(lifted: emphasis)
+            .accessibilityHidden(true)
     }
 }
 
