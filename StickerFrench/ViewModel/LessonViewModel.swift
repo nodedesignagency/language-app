@@ -195,7 +195,7 @@ final class LessonViewModel {
     init(lesson: Lesson, playsEntrance: Bool = true) {
         self.lesson = lesson
         self.stickers = BoardLayout.makeStickers(for: lesson)
-        self.decor = BoardLayout.decor(icon: lesson.icon)
+        self.decor = BoardLayout.decor(lesson.decor)
         let falling = stickers.filter { !$0.isTarget }.map(\.id) + decor.map(\.id)
         self.fallParams = BoardLayout.fallParams(for: falling, seed: lesson.seed)
         self.playsEntrance = playsEntrance

@@ -75,6 +75,8 @@ extension DecorKind {
         switch self {
         case .symbol: CGSize(width: 42, height: 39)
         case .blob: CGSize(width: 50, height: 45)
+        // The art is cut along its rim, so nearly all of it is vinyl; its corners are round.
+        case .art(let art): CGSize(width: art.boardSize.width * 0.92, height: art.boardSize.height * 0.92)
         }
     }
 }

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The win state: a big pink puffy "Parfait !" sticker slaps onto the (now empty) board,
-/// with the French sentence and its English on a card underneath and a few stickers popping
-/// around it.
+/// with the French sentence and its English on a card underneath and a few café stickers
+/// popping around it.
 struct ParfaitOverlay: View {
     let model: LessonViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -48,9 +48,9 @@ struct ParfaitCollage: View {
                     .modifier(SlapIn(shown: shown, fromScale: 0.85, fromAngle: 6, toAngle: 2, delay: 0.14, reduceMotion: reduceMotion))
             }
 
-            pop(SymbolSticker(symbol: "star.fill", tint: .sunny, size: 22), x: -138, y: -86, delay: 0.22)
-            pop(SymbolSticker(symbol: "heart.fill", tint: .bubblegum, size: 20), x: 136, y: -104, delay: 0.27)
-            pop(BlobSticker(mood: .love, tint: .lavender).frame(width: 46, height: 42), x: 140, y: 34, delay: 0.32)
+            pop(cafe(.croissant, width: 44), x: -138, y: -86, delay: 0.22)
+            pop(cafe(.macaron, width: 38), x: 136, y: -104, delay: 0.27)
+            pop(cafe(.cafeCreme, width: 48), x: 140, y: 34, delay: 0.32)
         }
         .frame(width: 330, height: 300)
     }
@@ -70,6 +70,12 @@ struct ParfaitCollage: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
         .background { SoftCard(tint: Palette.success, cornerRadius: 22, emphasis: 0.3) }
+    }
+
+    /// A café sticker for the collage, `width` points wide.
+    private func cafe(_ art: CafeArt, width: CGFloat) -> some View {
+        let size = art.size(width: width)
+        return ArtSticker(art: art).frame(width: size.width, height: size.height)
     }
 
     private func pop(_ sticker: some View, x: CGFloat, y: CGFloat, delay: Double) -> some View {

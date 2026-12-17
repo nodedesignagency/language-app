@@ -23,8 +23,9 @@ struct Lesson: Identifiable, Hashable, Sendable {
     let solution: String
     /// Drives sticker styles, tilts and positions so the board is reproducible.
     let seed: UInt64
-    /// SF Symbol for a topical decoration sticker on the board, e.g. a coffee cup.
-    let icon: String
+    /// The café stickers that drop into the pile with the words, e.g. a café crème and a
+    /// croissant for ordering a coffee.
+    let decor: [CafeArt]
 
     init(
         id: String,
@@ -34,7 +35,7 @@ struct Lesson: Identifiable, Hashable, Sendable {
         decoys: [Decoy],
         solution: String? = nil,
         seed: UInt64,
-        icon: String = "star.fill"
+        decor: [CafeArt] = [.croissant, .cafeCreme, .macaron, .sugarCube]
     ) {
         precondition(!targets.isEmpty, "A lesson needs at least one target word.")
         self.id = id
@@ -44,7 +45,7 @@ struct Lesson: Identifiable, Hashable, Sendable {
         self.decoys = decoys
         self.solution = solution ?? targets.joined(separator: " ") + "."
         self.seed = seed
-        self.icon = icon
+        self.decor = decor
     }
 }
 
@@ -67,7 +68,7 @@ extension Lesson {
         ],
         solution: "Je voudrais un café, s'il vous plaît.",
         seed: 0xC0FFEE,
-        icon: "cup.and.saucer.fill"
+        decor: [.cafeCreme, .croissant, .sugarCube, .macaron]
     )
 
     static let friend = Lesson(
@@ -86,7 +87,7 @@ extension Lesson {
         ],
         solution: "Mon ami est très sympa.",
         seed: 0xA_1111,
-        icon: "hand.wave.fill"
+        decor: [.macaron, .painAuChocolat, .croissant, .baguette]
     )
 
     static let samples: [Lesson] = [.coffee, .friend]

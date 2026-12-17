@@ -64,7 +64,7 @@ StickerFrench/
     StickerShape.swift             Puffy metrics, and where each sticker's vinyl sits in its frame
     StickerPeel.swift              Which corner peels and how far, and the fold line's geometry
     BoardLayout.swift              Seeded styles and tilts, the drop plan, decorations, tray rows
-    Decor.swift                    Non-interactive decoration kinds
+    Decor.swift                    Decoration kinds, and the café stickers (`CafeArt`)
     SeededGenerator.swift          SplitMix64, so every board is reproducible
   ViewModel/LessonViewModel.swift  Placed state, drag state, feedback and the win sequence
   Views/
@@ -96,9 +96,12 @@ static let bakery = Lesson(
         Lesson.Decoy(text: "sont", reason: "Sont is are, for more than one."),
     ],
     solution: "Où est la boulangerie ?",
-    seed: 0xB4C3
+    seed: 0xB4C3,
+    decor: [.baguette, .painAuChocolat, .croissant, .macaron]
 )
 ```
+
+`decor` picks the café stickers that drop in with the words (`CafeArt`).
 
 The seed fixes each sticker's style, tilt, torn edges and position, so the same lesson always
 gets the same board. Change the seed to reshuffle it. Targets always get distinct styles, and
@@ -206,6 +209,12 @@ every style appears equally often. Every sticker is a single line.
   tangerine.
 - **Type:** SF Pro Rounded everywhere.
 - **Accent:** one periwinkle color.
+- **Decorations:** café stickers drop into the pile with the words, chosen per lesson
+  (`Lesson.decor`): a croissant, a café crème, a sugar cube, a macaron, a baguette and a pain au
+  chocolat. They're images (`Decor…` in the asset catalog), generated in Magnific with the word
+  stickers as the style reference (pastel face, an outline of the same hue, a thin white rim)
+  and cut out along the rim; they replaced the stock star, heart and cup icons and the blob.
+  Three of them pop round "Parfait !" too. The blob still reacts beside the feedback line.
 - **Stickers:** every word is a puffy sticker drawn in one `Canvas`, with pastel letters and a
   saturated outline of the same hue. Around them sit a little depth, a thin white rim that shades
   slightly at the bottom like real vinyl, and three stacked warm shadows (contact, short and

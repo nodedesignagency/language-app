@@ -75,15 +75,10 @@ enum BoardLayout {
 
     // MARK: Decoration
 
-    /// Four die-cut decoration stickers that drop into the pile with the words: the lesson's
-    /// own icon, a star, a heart and a little blob character.
-    static func decor(icon: String) -> [DecorItem] {
-        [
-            DecorItem(id: "decor.icon", kind: .symbol(icon, .cobalt)),
-            DecorItem(id: "decor.star", kind: .symbol("star.fill", .sunny)),
-            DecorItem(id: "decor.blob", kind: .blob(.calm, .mint)),
-            DecorItem(id: "decor.heart", kind: .symbol("heart.fill", .bubblegum)),
-        ]
+    /// The lesson's café stickers, which drop into the pile with the words. Each one once.
+    static func decor(_ art: [CafeArt]) -> [DecorItem] {
+        var seen = Set<CafeArt>()
+        return art.filter { seen.insert($0).inserted }.map { DecorItem(id: "decor.\($0.rawValue)", kind: .art($0)) }
     }
 
     // MARK: Tray
