@@ -68,7 +68,7 @@ StickerFrench/
     StickerView.swift              Puffy sticker recipe: words, symbols, blob characters
     Baked.swift                    Draws a sticker once into a cached bitmap, so it moves smoothly
     StickerLayer.swift             The board: physics poses, gestures, shake, wiggle and the fall
-    TrayView.swift                 Tray card, dashed slots, flow layout
+    TrayView.swift                 Tray box, dotted spots, flow layout
     TopBar.swift                   Close, progress, counter, prompt header, feedback line, buttons
     DecorLayer.swift               Decoration stickers (they join the pile), paper background
     ParfaitSticker.swift           The win collage
@@ -143,9 +143,12 @@ every style appears equally often. Every sticker is a single line.
   saturated outline of the same hue. Around them sit a little depth, a thin white rim that shades
   slightly at the bottom like real vinyl, and three stacked warm shadows (contact, short and
   ambient). Big text inflates more than small text, so short words stay readable.
-- **Surfaces:** cards and the tray share one `SoftCard`, with a warm-white-to-tint fill, a white
-  inner highlight on top, a hairline border that deepens toward the bottom, and layered shadows.
-- **Tray:** each word still to come is a dotted underline.
+- **Surfaces:** cards share one `SoftCard`, with a warm-white-to-tint fill, a white inner
+  highlight on top, a hairline border that deepens toward the bottom, and layered shadows.
+- **Tray:** an empty off-white cardstock box seen from above, with a rounded rim and ~15 pt
+  walls (`TrayBox` in the asset catalog, generated in Magnific at 370 × 115 pt, @2x and @3x).
+  It's nine-sliced, so the corners never stretch on other widths or sentence heights. Hover,
+  error and solved wash it in the tint. Each word still to come is a dotted underline on its floor.
 - **Feedback:** no instruction line. After each answer, one quiet centered line under the tray
   (in the style of the mood app) says "Oui !" or why it's wrong, tinted green or red. It swaps in
   with a small rise and steps back while you hold a sticker.
