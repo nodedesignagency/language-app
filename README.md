@@ -49,7 +49,7 @@ current one.
 | Wrong drop | Shakes (still peeled), the tray flashes red, then the sticker smooths flat as it springs back to its spot in the pile, error haptic. A decoy shows its "why" line under the tray; a right word too early says what comes first |
 | Drop elsewhere | Smooths flat and springs back to its spot in the pile, no penalty |
 | Tap | Same as dropping on the tray (also the VoiceOver path) |
-| Win | The pile breaks up and falls off the bottom of the screen, the sentence wiggles, "Parfait !" slaps on, and Replay and Continue appear at the bottom |
+| Win | The pile breaks up and falls off the bottom of the screen, the sentence wiggles, a café receipt for the sentence lands, a round "Parfait !" ink stamp thumps onto it, and Replay and Continue appear at the bottom |
 | Replay | The sentence is knocked out of the tray and tumbles down, and everything else rains down again on top |
 
 ## Structure
@@ -79,7 +79,7 @@ StickerFrench/
     DecorLayer.swift               Decoration stickers (they join the pile), paper background
     PageBackdrop.swift             The page: a moving pattern or paper, with each one's colors
     PagePatterns.metal             The patterns' shaders: rings, weave, braid, garden, lanes, swoop
-    ParfaitSticker.swift           The win collage
+    ParfaitSticker.swift           The win: a café receipt with a "Parfait !" ink stamp
     Shapes.swift                   Sparkle, blob, heart
   Support/                         SF Pro Rounded helpers, palette, page styles, spring constants
 ```
@@ -214,7 +214,14 @@ every style appears equally often. Every sticker is a single line.
   chocolat. They're images (`Decor…` in the asset catalog), generated in Magnific with the word
   stickers as the style reference (pastel face, an outline of the same hue, a thin white rim)
   and cut out along the rim; they replaced the stock star, heart and cup icons and the blob.
-  Three of them pop round "Parfait !" too. The blob still reacts beside the feedback line.
+  They always lie under the words in the pile, so they never cover one. One also pops in beside
+  the feedback line, and two are stuck on the win receipt's corners.
+- **Win:** a café receipt for the sentence you just "ordered", taped to the board like the
+  prompt's slip: pinked paper edges, "Le Café des Mots" at the top, the French and its English
+  between dotted rules, then how many words it took and "Merci, à bientôt !". A round riso-pink
+  rubber stamp, "Parfait !" with "très bien" running round it and the ink worn through in
+  places, thumps onto it a beat after it lands; two of the lesson's café stickers pop onto its
+  top corners, clear of the words.
 - **Stickers:** every word is a puffy sticker drawn in one `Canvas`, with pastel letters and a
   saturated outline of the same hue. Around them sit a little depth, a thin white rim that shades
   slightly at the bottom like real vinyl, and three stacked warm shadows (contact, short and
@@ -235,9 +242,10 @@ every style appears equally often. Every sticker is a single line.
   walls (`TrayBox` in the asset catalog, generated in Magnific at 370 × 115 pt, @2x and @3x).
   It's nine-sliced, so the corners never stretch on other widths or sentence heights. Hover,
   error and solved wash it in the tint. Each word still to come is a dotted underline on its floor.
-- **Feedback:** no instruction line. After each answer, one quiet line under the tray: the blob
-  reacts as a small 2D character (happy and mint for a right word; "oops" and pink, with dot eyes,
-  a little "o" and a sweat drop, for a wrong one) and pops in with a bouncy spring. Beside it a
+- **Feedback:** no instruction line. After each answer, one quiet line under the tray: a café
+  sticker pops in with a bouncy spring (a treat for a right word, a different one each time:
+  croissant, macaron, pain au chocolat, café crème; for a wrong one a sugar cube that lands
+  tipped over). Beside it a
   short bold "Oui !" or "Oups !" in green or red, then the rest ("“Je” fits. 3 to go." or why
   it's wrong) in calm grey ink, like the right/wrong panels in Duolingo, Brilliant and Mimo but
   without a card. It swaps in with a small rise and steps back while you hold a sticker.

@@ -19,7 +19,8 @@ struct StickerLayer: View {
         ZStack {
             ForEach(decor) { state in
                 BoardDecor(state: state, fallTime: elapsed)
-                    .zIndex(state.z)
+                    // Café stickers always lie under the words, so they never cover a word.
+                    .zIndex(state.z - 100_000)
             }
             ForEach(words) { state in
                 BoardSticker(model: model, state: state, fallTime: state.fall == nil ? nil : elapsed)
