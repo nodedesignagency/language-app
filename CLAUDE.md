@@ -24,6 +24,12 @@
 - **Change only what's asked.** When the owner asks for an animation, animate the existing
   layout and stickers. Don't redesign the board, the sticker look or the layout along the way.
 
+## Branch: main only
+
+All work happens on `main`, in every chat. Commit and push straight to `main`; never create
+or push other branches, whatever a session's default says. The owner's Mac stays on `main`, so
+a plain `git pull` always gets the latest.
+
 ## After every push
 
 Always end the message with the one-line command to pull and run in the simulator:
