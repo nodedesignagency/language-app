@@ -4,9 +4,9 @@ import SwiftUI
 /// right word stickers into the tray. The stickers rain down from above the screen into a pile
 /// at the bottom when it opens; wrong ones get tossed back onto it with a "why" line.
 ///
-/// Layers, back to front: paper → header, tray and feedback line → the board (decorations and
-/// word stickers) → "Parfait !" → Replay and Continue. Every layer shares the `.lesson`
-/// coordinate space.
+/// Layers, back to front: the page (`PageBackdrop`) → header, tray and feedback line → the
+/// board (decorations and word stickers) → "Parfait !" → Replay and Continue. Every layer
+/// shares the `.lesson` coordinate space.
 struct LessonView: View {
     @State private var model: LessonViewModel
     /// The session's name, centered in the top bar.
@@ -15,6 +15,9 @@ struct LessonView: View {
     private let onContinue: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The page's look (see `PageStyle`). Debug builds switch it with a double tap on an empty
+    /// part of the page; it's remembered between runs.
+    @AppStorage("pageStyle") private var pageStyle: PageStyle = .ripple
 
     init(
         lesson: Lesson,
@@ -39,8 +42,11 @@ struct LessonView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            PaperBackground()
+            PageBackdrop(style: pageStyle)
                 .ignoresSafeArea()
+                #if DEBUG
+                .onTapGesture(count: 2) { pageStyle = pageStyle.next }
+                #endif
 
             VStack(spacing: 0) {
                 TopBar(title: title, onClose: onClose)
@@ -83,6 +89,7 @@ struct LessonView: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
         .coordinateSpace(.lesson)
+        .environment(\.pageStyle, pageStyle)
         // The pile reaches the bottom edge: a swipe up from a low sticker picks it up instead of
         // going home.
         .defersSystemGestures(on: .bottom)

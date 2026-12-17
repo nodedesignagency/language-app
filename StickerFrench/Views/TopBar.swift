@@ -6,6 +6,8 @@ struct TopBar: View {
     let title: String
     let onClose: () -> Void
 
+    @Environment(\.pageStyle) private var page
+
     var body: some View {
         HStack(spacing: 8) {
             Button(action: onClose) {
@@ -20,7 +22,8 @@ struct TopBar: View {
 
             Text(title)
                 .font(.rounded(.headline, weight: .semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(page.ink)
+                .pageTextShadow(page)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity)
@@ -168,11 +171,14 @@ private struct HintLine: View {
     /// What VoiceOver says for the title (the French interjection reads oddly in English).
     let spokenTitle: String
 
+    @Environment(\.pageStyle) private var page
+
     var body: some View {
         let isHappy = mood == .happy
         HStack(alignment: .center, spacing: 10) {
             ReactionBlob(mood: mood)
-            Text("\(Text(title).font(.rounded(.subheadline, weight: .bold)).foregroundStyle(isHappy ? Palette.successInk : Palette.errorInk)) \(Text(message).font(.rounded(.subheadline, weight: .medium)).foregroundStyle(Palette.inkSoft))")
+            Text("\(Text(title).font(.rounded(.subheadline, weight: .bold)).foregroundStyle(isHappy ? page.yesInk : page.oopsInk)) \(Text(message).font(.rounded(.subheadline, weight: .medium)).foregroundStyle(page.inkSoft))")
+                .pageTextShadow(page)
                 .multilineTextAlignment(.leading)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)

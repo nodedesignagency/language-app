@@ -62,6 +62,7 @@ StickerFrench/
     StickerShape.swift             Puffy metrics, and where each sticker's vinyl sits in its frame
     StickerPeel.swift              Which corner peels and how far, and the fold line's geometry
     BoardLayout.swift              Seeded styles and tilts, the drop plan, decorations, tray rows
+    RipplePattern.swift            The vibrant page as data: pixel ripples, ribbon, dotted edges
     Decor.swift                    Non-interactive decoration kinds
     SeededGenerator.swift          SplitMix64, so every board is reproducible
   ViewModel/LessonViewModel.swift  Placed state, drag state, feedback and the win sequence
@@ -75,9 +76,10 @@ StickerFrench/
     TopBar.swift                   Glass close + title bar, feedback line, buttons
     PromptNote.swift               The prompt on a taped paper slip (or the kept notepad-sheet look)
     DecorLayer.swift               Decoration stickers (they join the pile), paper background
+    PageBackdrop.swift             The page: ripple (drawn once into a bitmap), crayon or paper
     ParfaitSticker.swift           The win collage
     Shapes.swift                   Sparkle, blob, heart
-  Support/                         SF Pro Rounded helpers, palette, spring constants
+  Support/                         SF Pro Rounded helpers, palette, page styles, spring constants
 ```
 
 ## Adding a lesson
@@ -157,7 +159,20 @@ every style appears equally often. Every sticker is a single line.
 
 ## Look
 
-- **Page:** warm greige paper with no pattern.
+- **Page:** vibrant by default. Broad ripples in two blues, violet at the top drifting to
+  cobalt at the bottom, sweep across the screen from far off the bottom left, stepped on a 6 pt
+  pixel grid. Bands vary in width and their outlines wobble. One tangerine ribbon runs through
+  them below the feedback line and down into the pile, the way the words travel. Wherever two
+  inks meet, the edge breaks up like a riso print: first stepped blocks, then a few loose
+  4 pt specks that never touch. It's pure maths (`RipplePattern`), drawn once per screen size
+  into a bitmap (`PageBackdrop`), so it costs nothing while stickers move. Two other pages are
+  kept: **crayon**, oil pastel and wax crayon strokes in the same blues with tangerine and pink
+  flecks (`CrayonPage` in the asset catalog, generated in Magnific), calmed with a blue wash;
+  and the original quiet greige **paper**. In debug builds, a double tap on an empty part of the
+  page switches between them; the choice sticks between runs. Text written straight on the page
+  (the title, the feedback line) takes its colors from `PageStyle`: white on the blues, with
+  pale mint and pink for "Oui !" and "Oups !" and a soft indigo shadow, at least 4.5:1 where it
+  sits.
 - **Type:** SF Pro Rounded everywhere.
 - **Accent:** one periwinkle color.
 - **Stickers:** every word is a puffy sticker drawn in one `Canvas`, with pastel letters and a

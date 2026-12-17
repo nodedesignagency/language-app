@@ -10,9 +10,14 @@
   treatment, puffiness). Don't copy their fonts, label casing, layouts or copy literally. Check
   Mobbin for patterns too.
 - **Premium but playful.** The stickers are the hero. Keep everything around them quiet:
-  - a plain warm page with no background patterns;
   - one accent color;
   - generous but not empty spacing.
+- **The page is vibrant now (owner's request).** The default page is the ripple pattern
+  (`PageStyle.ripple`: pixel-stepped blues with one tangerine ribbon, `RipplePattern` +
+  `PageBackdrop`). Crayon and the old plain paper are kept as options; a double tap on an empty
+  part of the page switches in debug builds. Text written straight on the page must use the
+  `@Environment(\.pageStyle)` colors (`page.ink`, `page.inkSoft`, ...), never `Palette.ink`,
+  which is unreadable on the blues. Cards, the tray and stickers keep their own surfaces.
 - **No "AI look".** Avoid generic gray blurs, random decorative patterns and heavy embossing.
   Shadows are layered and warm (contact + short + ambient). Surfaces have small real details:
   an inner highlight and a border that deepens toward the bottom.
