@@ -150,13 +150,19 @@ enum BoardLayout {
 
     /// The tallest the sentence can get, over every mix of placed words and empty slots, so the
     /// tray (and so the board under it) never changes height mid-game.
-    static func reservedHeight(placedSizes: [CGSize], placeholder: CGSize, width: CGFloat) -> CGFloat {
+    static func reservedHeight(
+        placedSizes: [CGSize],
+        placeholder: CGSize,
+        width: CGFloat,
+        spacing: CGFloat = 8,
+        lineSpacing: CGFloat = 10
+    ) -> CGFloat {
         let count = placedSizes.count
         let masks: [Int] = count <= 10 ? Array(0..<(1 << count)) : [0, (1 << count) - 1]
         var tallest: CGFloat = 0
         for mask in masks {
             let sizes = (0..<count).map { mask & (1 << $0) != 0 ? placedSizes[$0] : placeholder }
-            tallest = max(tallest, sentenceRows(sizes, width: width).height)
+            tallest = max(tallest, sentenceRows(sizes, width: width, spacing: spacing, lineSpacing: lineSpacing).height)
         }
         return tallest
     }

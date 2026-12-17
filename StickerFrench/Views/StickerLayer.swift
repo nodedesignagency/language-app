@@ -17,6 +17,18 @@ struct StickerLayer: View {
         TimelineView(.animation(minimumInterval: nil, paused: !isFalling)) { context in
             let elapsed = fallStart.map { context.date.timeIntervalSince($0) }
             ZStack {
+                // Peeled-off stickers leave a dotted ghost on the sheet, so you can see where
+                // they came from (and where a wrong one will go back to).
+                ForEach(states.filter(\.showsGhost)) { state in
+                    DottedCapsule(fill: Palette.ink.opacity(0.035), dots: Palette.line)
+                        .frame(width: state.ghostSize.width, height: state.ghostSize.height)
+                        .rotationEffect(.degrees(state.sticker.homeTilt))
+                        .position(state.home)
+                        .zIndex(-1)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 ForEach(states) { state in
                     BoardSticker(
                         model: model,

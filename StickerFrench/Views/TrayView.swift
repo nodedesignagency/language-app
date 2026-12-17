@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The card the sentence gets built in, word after word. Each word to come is a blank: a short
-/// underline, all the same length, so they give nothing away. The next blank has a blinking
-/// caret. A placed word takes its own width and the sentence reflows around it.
+/// The card the sentence gets built in, word after word. Each word to come is a dotted sticker
+/// spot, like the spaces in a sticker album, all the same size so they give nothing away. The
+/// next spot breathes in cobalt. A placed word takes its own width and the sentence reflows.
 ///
 /// Placed stickers are not drawn here. They stay on the sticker layer and fly to the slot
 /// rects the model computes, the same rects these placeholders use, so the sticker landing
@@ -20,7 +20,7 @@ struct TrayView: View {
 
         ZStack(alignment: .topLeading) {
             ForEach(Array(rects.enumerated()), id: \.offset) { slot, rect in
-                WordBlank(isNext: slot == next, mood: mood)
+                StickerSpot(isNext: slot == next, mood: mood)
                     .frame(width: rect.width, height: rect.height)
                     .opacity(model.isSlotFilled(slot) ? 0 : 1)
                     .position(x: rect.midX, y: rect.midY)
@@ -80,44 +80,48 @@ private struct TrayCard: View {
     }
 }
 
-/// A word still to come: a short underline, the same for every word. The next one is cobalt,
-/// with a blinking caret, like the cursor when you type.
-private struct WordBlank: View {
+/// Where a sticker goes: a dotted outline like a sticker album, the same for every word. The
+/// next one is cobalt and gently breathes.
+private struct StickerSpot: View {
     let isNext: Bool
     let mood: LessonViewModel.TrayMood
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            Capsule()
-                .fill(lineColor)
-                .frame(height: isNext ? 4 : 3.5)
-
-            if isNext {
-                Capsule()
-                    .fill(accent)
-                    .frame(width: 3, height: 26)
-                    .offset(x: 2, y: -7)
-                    .phaseAnimator([true, false]) { caret, visible in
-                        caret.opacity(reduceMotion || visible ? 1 : 0)
-                    } animation: { visible in
-                        // Hold, then a quick fade: a text cursor, not a pulse.
-                        Animation.spring(response: 0.18, dampingFraction: 1).delay(visible ? 0.55 : 0.35)
-                    }
+        DottedCapsule(fill: fill, dots: dots)
+            .padding(4) // the visible size of a placed sticker
+            .phaseAnimator([false, true]) { spot, breathe in
+                spot.scaleEffect(isNext && !reduceMotion && breathe ? 1.05 : 1)
+            } animation: { _ in
+                Animation.spring(response: 0.9, dampingFraction: 0.9)
             }
-        }
-        .padding(.horizontal, 4)
-        .padding(.bottom, 9)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 
     private var accent: Color {
         mood == .error ? Palette.error : Palette.cobalt
     }
 
-    private var lineColor: Color {
-        if isNext { return accent.opacity(mood == .hovering ? 1 : 0.55) }
-        return Palette.line.opacity(mood == .hovering ? 0.9 : 0.7)
+    private var fill: Color {
+        guard isNext else { return Palette.paper.opacity(0.7) }
+        return accent.opacity(mood == .hovering ? 0.12 : 0.06)
+    }
+
+    private var dots: Color {
+        isNext ? accent.opacity(mood == .hovering ? 1 : 0.6) : Palette.line
+    }
+}
+
+/// A capsule outlined in round dots.
+struct DottedCapsule: View {
+    var fill: Color
+    var dots: Color
+
+    var body: some View {
+        Capsule()
+            .fill(fill)
+            .overlay {
+                Capsule().strokeBorder(dots, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, dash: [0.1, 6.5]))
+            }
     }
 }

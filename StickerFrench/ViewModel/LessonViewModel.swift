@@ -58,13 +58,19 @@ final class LessonViewModel {
 
     static let trayScale: CGFloat = 0.8
     /// Padding inside the tray card.
-    static let trayPadding: CGFloat = 16
-    /// Every blank is this wide, whatever word belongs there, so blanks give nothing away.
-    static let placeholderWidth: CGFloat = 64
+    static let trayPadding: CGFloat = 14
+    /// Every empty sticker spot is this wide, whatever word belongs there, so spots give nothing away.
+    static let placeholderWidth: CGFloat = 76
+    /// Gaps between words in the tray. Negative because a sticker's frame carries a few points of
+    /// invisible margin around its white rim; this leaves a ~5 pt visible gap, like words in a sentence.
+    static let slotSpacing: CGFloat = -2
+    static let slotLineSpacing: CGFloat = -6
     static let liftScale: CGFloat = 1.1
     static let tapSlop: CGFloat = 10
     static let tapMaxDuration: TimeInterval = 0.35
     static let trayHitMargin: CGFloat = 14
+    /// Inset from a sticker's frame to its visible outline, for the ghost it leaves on the sheet.
+    static let ghostInset: CGFloat = 5
 
     // MARK: - Content
 
@@ -170,7 +176,13 @@ final class LessonViewModel {
     var trayHeight: CGFloat {
         guard trayContentWidth > 0, stickerSizes.count == stickers.count else { return 112 }
         let placed = (0..<targetCount).map { slotSize(for: $0, placed: Set(stickers.map(\.id))) }
-        let content = BoardLayout.reservedHeight(placedSizes: placed, placeholder: placeholderSize, width: trayContentWidth)
+        let content = BoardLayout.reservedHeight(
+            placedSizes: placed,
+            placeholder: placeholderSize,
+            width: trayContentWidth,
+            spacing: Self.slotSpacing,
+            lineSpacing: Self.slotLineSpacing
+        )
         return max(96, content + Self.trayPadding * 2)
     }
 
@@ -179,7 +191,7 @@ final class LessonViewModel {
     var slotRects: [CGRect] {
         guard trayContentWidth > 0 else { return [] }
         let sizes = (0..<targetCount).map { slotSize(for: $0) }
-        let layout = BoardLayout.sentenceRows(sizes, width: trayContentWidth)
+        let layout = BoardLayout.sentenceRows(sizes, width: trayContentWidth, spacing: Self.slotSpacing, lineSpacing: Self.slotLineSpacing)
         let top = (trayHeight - layout.height) / 2
         return layout.rects.map { $0.offsetBy(dx: Self.trayPadding, dy: top) }
     }
@@ -187,7 +199,7 @@ final class LessonViewModel {
     /// VoiceOver value for the tray, e.g. "Je, voudrais, empty, empty".
     var trayAccessibilityValue: String {
         lesson.targets.indices.map { slot in
-            isSlotFilled(slot) ? lesson.targets[slot] : "blank"
+            isSlotFilled(slot) ? lesson.targets[slot] : "empty"
         }
         .joined(separator: ", ")
     }
@@ -228,6 +240,13 @@ final class LessonViewModel {
         }
 
         let isVisible = isLaidOut && (sticker.isTarget || !decoysHidden)
+        let size = stickerSizes[id] ?? .zero
+        // The sticker's visible outline, minus the invisible margin its frame carries.
+        let ghostSize = CGSize(
+            width: max(0, size.width * boardScale - Self.ghostInset * 2),
+            height: max(0, size.height * boardScale - Self.ghostInset * 2)
+        )
+        let isAway = isPlaced || isDragging || rejections[id] != nil
         let canTouch = isVisible && phase == .playing && !isPlaced && rejections[id] == nil
 
         return StickerRenderState(
@@ -248,7 +267,10 @@ final class LessonViewModel {
             wiggleDelay: Double(sticker.slot ?? 0) * 0.07,
             entranceDelay: Double(index) * 0.03,
             trayLift: lift,
-            fall: fallParams[id]
+            fall: fallParams[id],
+            home: homes[id] ?? .zero,
+            ghostSize: ghostSize,
+            showsGhost: isLaidOut && phase == .playing && isAway
         )
     }
 
@@ -643,6 +665,11 @@ struct StickerRenderState: Identifiable, Equatable {
     var entranceDelay: Double
     var trayLift: LessonViewModel.TrayLift
     var fall: FallParams?
+    /// Where the sticker lives on the sheet.
+    var home: CGPoint
+    /// Size of the dotted ghost it leaves behind when peeled off (placed, dragged or bouncing back).
+    var ghostSize: CGSize
+    var showsGhost: Bool
 }
 
 // MARK: - Preview states

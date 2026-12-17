@@ -98,10 +98,14 @@ every style appears equally often. Every sticker is a single line.
 - **Springs only.** All constants are in `Support/Motion.swift`. The decoy fall is real
   ballistics (a small hop, then gravity, driven by `TimelineView`) rather than a tween.
 - **A tray that gives nothing away.** The sentence is built word after word. Each word still to
-  come is a blank, an underline of the same length, so you can't match words by shape; the
-  next blank has a blinking caret. A placed word takes its own width and the sentence reflows in the same
-  spring. The model computes the slot layout (`BoardLayout.sentenceRows`) and reserves the
-  tray's tallest possible height up front, so the board never shifts mid-game.
+  come is a dotted sticker spot, like a sticker album, all the same size, so you can't match
+  words by shape. The next spot gently breathes in cobalt. A placed word takes its own width
+  and the sentence reflows snugly in the same spring. The model computes the layout
+  (`BoardLayout.sentenceRows`) and reserves the tray's tallest possible height up front, so the
+  board never shifts mid-game.
+- **Ghosts on the sheet.** A peeled-off sticker leaves a dotted ghost where it lived, as
+  Duolingo does in its word bank, so you can see where it came from and where a wrong one
+  goes back.
 - **1:1 drag.** The finger's offset sits in a scoped `transaction` that strips animation while
   dragging, so a tray hover spring can never add lag to it.
 - **Performance.** `StickerView` is `Equatable` and value-only, so stickers that aren't moving
