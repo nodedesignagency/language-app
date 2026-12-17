@@ -58,4 +58,7 @@ xcrun simctl bootstatus "$UDID" -b >/dev/null
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl launch "$UDID" "$BUNDLE_ID" >/dev/null
+
+# 5. Bring the Simulator window to the front (reopens it if it was closed).
+open -a Simulator
 echo "✓ Running on $NAME"
