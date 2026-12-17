@@ -108,6 +108,59 @@ enum BoardLayout {
         ]
     }
 
+    // MARK: Tray
+
+    /// Lays the slots out like a sentence: left to right in order, wrapping into rows, each row
+    /// centered. Rects are relative to the top-left of a content area `width` wide.
+    static func sentenceRows(
+        _ sizes: [CGSize],
+        width: CGFloat,
+        spacing: CGFloat = 8,
+        lineSpacing: CGFloat = 10
+    ) -> (rects: [CGRect], height: CGFloat) {
+        var rows: [[Int]] = [[]]
+        var rowWidth: CGFloat = 0
+        for (index, size) in sizes.enumerated() {
+            let isRowEmpty = rows[rows.count - 1].isEmpty
+            let needed = isRowEmpty ? size.width : rowWidth + spacing + size.width
+            if needed > width, !isRowEmpty {
+                rows.append([index])
+                rowWidth = size.width
+            } else {
+                rows[rows.count - 1].append(index)
+                rowWidth = needed
+            }
+        }
+
+        var rects = Array(repeating: CGRect.zero, count: sizes.count)
+        var y: CGFloat = 0
+        for row in rows where !row.isEmpty {
+            let rowHeight = row.map { sizes[$0].height }.max() ?? 0
+            let total = row.reduce(0) { $0 + sizes[$1].width } + spacing * CGFloat(row.count - 1)
+            var x = (width - total) / 2
+            for index in row {
+                let size = sizes[index]
+                rects[index] = CGRect(x: x, y: y + (rowHeight - size.height) / 2, width: size.width, height: size.height)
+                x += size.width + spacing
+            }
+            y += rowHeight + lineSpacing
+        }
+        return (rects, max(0, y - lineSpacing))
+    }
+
+    /// The tallest the sentence can get, over every mix of placed words and empty slots, so the
+    /// tray (and so the board under it) never changes height mid-game.
+    static func reservedHeight(placedSizes: [CGSize], placeholder: CGSize, width: CGFloat) -> CGFloat {
+        let count = placedSizes.count
+        let masks: [Int] = count <= 10 ? Array(0..<(1 << count)) : [0, (1 << count) - 1]
+        var tallest: CGFloat = 0
+        for mask in masks {
+            let sizes = (0..<count).map { mask & (1 << $0) != 0 ? placedSizes[$0] : placeholder }
+            tallest = max(tallest, sentenceRows(sizes, width: width).height)
+        }
+        return tallest
+    }
+
     // MARK: Scatter
 
     struct Item: Sendable {

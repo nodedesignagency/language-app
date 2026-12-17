@@ -12,14 +12,10 @@ struct StickerView: View, Equatable {
     var variant: UInt64 = 0
     var lifted = false
 
-    static let fontSize: CGFloat = 30
+    static let fontSize: CGFloat = 29
 
     var body: some View {
-        PuffyLabel(
-            lines: text.balancedLines(threshold: StickerStyle.wrapThreshold),
-            fontSize: Self.fontSize,
-            ink: style.ink
-        )
+        PuffyLabel(lines: [text], fontSize: Self.fontSize, ink: style.ink)
         .stickerShadow(lifted: lifted)
     }
 }

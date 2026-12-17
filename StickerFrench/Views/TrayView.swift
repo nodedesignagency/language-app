@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// The card the sentence gets built in: one dashed slot per target word, in order.
+/// The card the sentence gets built in. Empty slots are all the same size, so their shapes
+/// give nothing away; a placed word takes its own width and the sentence reflows around it.
 ///
 /// Placed stickers are not drawn here. They stay on the sticker layer and fly to the slot
-/// centers this view reports, which keeps the sticker-to-slot move a single, seamless
-/// spring. Slot frames are measured inside the lift transform (`.tray` space) and the tray
-/// frame outside it, so the model can apply the same lift to the placed stickers.
+/// rects the model computes, the same rects these placeholders use, so the sticker landing
+/// and the sentence making room are one animation. The model also applies the tray's hover
+/// lift to the placed stickers so they ride along.
 struct TrayView: View {
     let model: LessonViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -13,26 +14,19 @@ struct TrayView: View {
     var body: some View {
         let mood = model.trayMood
         let lift = model.trayLift
+        let rects = model.slotRects
 
-        FlowLayout(spacing: 10, lineSpacing: 10) {
-            ForEach(0..<model.targetCount, id: \.self) { slot in
-                SlotView(
-                    number: slot + 1,
-                    size: model.slotSize(for: slot),
-                    isFilled: model.isSlotFilled(slot),
-                    mood: mood
-                )
-                .onGeometryChange(for: CGRect.self) { proxy in
-                    proxy.frame(in: .tray)
-                } action: { frame in
-                    model.updateSlot(slot, frame: frame)
-                }
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(rects.enumerated()), id: \.offset) { slot, rect in
+                SlotPlaceholder(number: slot + 1, mood: mood)
+                    .frame(width: rect.width, height: rect.height)
+                    .opacity(model.isSlotFilled(slot) ? 0 : 1)
+                    .position(x: rect.midX, y: rect.midY)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 112)
+        .frame(maxWidth: .infinity)
+        .frame(height: model.trayHeight)
         .background { TrayCard(mood: mood) }
-        .coordinateSpace(.tray)
         .scaleEffect(lift.scale)
         .offset(y: lift.y)
         .animation(reduceMotion ? Motion.snap : Motion.tray, value: mood)
@@ -84,87 +78,43 @@ private struct TrayCard: View {
     }
 }
 
-private struct SlotView: View {
+/// An empty slot: a small, uniform cream socket with its number. Every slot looks the same,
+/// whichever word belongs in it.
+private struct SlotPlaceholder: View {
     let number: Int
-    let size: CGSize
-    let isFilled: Bool
     let mood: LessonViewModel.TrayMood
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         shape
-            .fill(Palette.paper.opacity(mood == .hovering ? 0.9 : 0.6))
+            .fill(fill)
             .overlay {
-                shape.strokeBorder(strokeColor, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [6, 5]))
+                shape.strokeBorder(stroke, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [5, 4]))
             }
             .overlay {
                 Text("\(number)")
-                    .font(.rounded(.footnote, weight: .bold))
-                    .foregroundStyle(Palette.line)
+                    .font(.rounded(.subheadline, weight: .bold))
+                    .foregroundStyle(numberColor)
             }
-            .frame(width: size.width, height: size.height)
-            .opacity(isFilled ? 0 : 1)
     }
 
-    private var strokeColor: Color {
+    private var fill: Color {
         switch mood {
-        case .hovering: Palette.cobalt.opacity(0.6)
-        case .error: Palette.error.opacity(0.6)
-        case .idle, .solved: Palette.line
-        }
-    }
-}
-
-/// Wraps its children into centered rows.
-struct FlowLayout: Layout {
-    var spacing: CGFloat = 8
-    var lineSpacing: CGFloat = 8
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = makeRows(maxWidth: proposal.width ?? .infinity, subviews: subviews)
-        let width = rows.map(\.width).max() ?? 0
-        let height = rows.reduce(0) { $0 + $1.height } + CGFloat(max(rows.count - 1, 0)) * lineSpacing
-        return CGSize(width: proposal.width.map { min($0, width) } ?? width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let rows = makeRows(maxWidth: bounds.width, subviews: subviews)
-        var y = bounds.minY
-        for row in rows {
-            var x = bounds.minX + (bounds.width - row.width) / 2
-            for (index, size) in zip(row.indices, row.sizes) {
-                subviews[index].place(
-                    at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
-                    proposal: ProposedViewSize(size)
-                )
-                x += size.width + spacing
-            }
-            y += row.height + lineSpacing
+        case .hovering: Palette.cobalt.opacity(0.07)
+        case .error: Palette.error.opacity(0.07)
+        case .idle, .solved: Palette.paper
         }
     }
 
-    private struct Row {
-        var indices: [Int] = []
-        var sizes: [CGSize] = []
-        var width: CGFloat = 0
-        var height: CGFloat = 0
+    private var stroke: Color {
+        switch mood {
+        case .hovering: Palette.cobalt.opacity(0.55)
+        case .error: Palette.error.opacity(0.5)
+        case .idle, .solved: Palette.line.opacity(0.8)
+        }
     }
 
-    private func makeRows(maxWidth: CGFloat, subviews: Subviews) -> [Row] {
-        var rows: [Row] = []
-        var row = Row()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
-            if !row.indices.isEmpty, row.width + spacing + size.width > maxWidth {
-                rows.append(row)
-                row = Row()
-            }
-            row.width += (row.indices.isEmpty ? 0 : spacing) + size.width
-            row.height = max(row.height, size.height)
-            row.indices.append(index)
-            row.sizes.append(size)
-        }
-        if !row.indices.isEmpty { rows.append(row) }
-        return rows
+    private var numberColor: Color {
+        mood == .hovering ? Palette.cobalt.opacity(0.7) : Palette.line
     }
 }

@@ -7,8 +7,8 @@ import SwiftUI
 /// Everything one sentence-builder screen needs: which words are placed, what is being
 /// dragged, what the hint pill says, and where things sit on screen.
 ///
-/// Geometry lives in the `.lesson` coordinate space. Views report the board, tray, slot and
-/// sticker frames; the model scatters the stickers and hands back one `StickerRenderState`
+/// Geometry lives in the `.lesson` coordinate space. Views report the board, tray and sticker
+/// frames; the model scatters the stickers, lays out the tray's sentence, and hands back one `StickerRenderState`
 /// per sticker. Visual state changes happen inside a single `withAnimation` per event, so a
 /// drag's 1:1 tracking never picks up a spring by accident.
 @MainActor
@@ -57,6 +57,10 @@ final class LessonViewModel {
     // MARK: - Tuning
 
     static let trayScale: CGFloat = 0.8
+    /// Padding inside the tray card.
+    static let trayPadding: CGFloat = 16
+    /// Every empty slot is this wide, whatever word belongs there, so slot shapes give nothing away.
+    static let placeholderWidth: CGFloat = 58
     static let liftScale: CGFloat = 1.1
     static let tapSlop: CGFloat = 10
     static let tapMaxDuration: TimeInterval = 0.35
@@ -106,7 +110,6 @@ final class LessonViewModel {
 
     private(set) var boardFrame: CGRect = .zero
     private(set) var trayFrame: CGRect = .zero
-    private(set) var slotFramesInTray: [Int: CGRect] = [:]
     private(set) var stickerSizes: [WordSticker.ID: CGSize] = [:]
     private(set) var homes: [WordSticker.ID: CGPoint] = [:]
     private(set) var decorPlacements: [DecorPlacement] = []
@@ -139,12 +142,41 @@ final class LessonViewModel {
         stickers.contains { $0.slot == slot && placedIDs.contains($0.id) }
     }
 
-    /// Slot size = the target sticker's natural size at tray scale, plus a little air.
-    func slotSize(for slot: Int) -> CGSize {
+    /// Empty slots are all the same size. A placed word takes its own size at tray scale, and
+    /// the sentence reflows around it.
+    func slotSize(for slot: Int, placed: Set<WordSticker.ID>? = nil) -> CGSize {
         guard let sticker = stickers.first(where: { $0.slot == slot }),
+              (placed ?? placedIDs).contains(sticker.id),
               let size = stickerSizes[sticker.id]
-        else { return CGSize(width: 86, height: 46) }
-        return CGSize(width: size.width * Self.trayScale + 8, height: size.height * Self.trayScale + 8)
+        else { return placeholderSize }
+        return CGSize(width: size.width * Self.trayScale, height: size.height * Self.trayScale)
+    }
+
+    var placeholderSize: CGSize {
+        let tallest = stickers.filter(\.isTarget).compactMap { stickerSizes[$0.id]?.height }.max() ?? 58
+        return CGSize(width: Self.placeholderWidth, height: tallest * Self.trayScale)
+    }
+
+    private var trayContentWidth: CGFloat {
+        max(0, trayFrame.width - Self.trayPadding * 2)
+    }
+
+    /// Fixed for the whole lesson: tall enough for the sentence in any state.
+    var trayHeight: CGFloat {
+        guard trayContentWidth > 0, stickerSizes.count == stickers.count else { return 112 }
+        let placed = (0..<targetCount).map { slotSize(for: $0, placed: Set(stickers.map(\.id))) }
+        let content = BoardLayout.reservedHeight(placedSizes: placed, placeholder: placeholderSize, width: trayContentWidth)
+        return max(96, content + Self.trayPadding * 2)
+    }
+
+    /// Where each slot sits inside the tray card (tray-local points), for the current placements.
+    /// Placed stickers and empty slots both read this, so they move together in one animation.
+    var slotRects: [CGRect] {
+        guard trayContentWidth > 0 else { return [] }
+        let sizes = (0..<targetCount).map { slotSize(for: $0) }
+        let layout = BoardLayout.sentenceRows(sizes, width: trayContentWidth)
+        let top = (trayHeight - layout.height) / 2
+        return layout.rects.map { $0.offsetBy(dx: Self.trayPadding, dy: top) }
     }
 
     /// VoiceOver value for the tray, e.g. "Je, voudrais, empty, empty".
@@ -316,12 +348,6 @@ final class LessonViewModel {
         relayout()
     }
 
-    func updateSlot(_ slot: Int, frame: CGRect) {
-        guard slotFramesInTray[slot].map({ !$0.isClose(to: frame) }) ?? true else { return }
-        slotFramesInTray[slot] = frame
-        applyPreviewDragIfNeeded()
-    }
-
     func updateSize(_ id: WordSticker.ID, _ size: CGSize) {
         guard stickerSizes[id] != size else { return }
         stickerSizes[id] = size
@@ -473,7 +499,9 @@ final class LessonViewModel {
     // MARK: - Private: layout
 
     private func slotCenter(_ slot: Int) -> CGPoint? {
-        guard let frame = slotFramesInTray[slot], trayFrame.width > 0 else { return nil }
+        let rects = slotRects
+        guard rects.indices.contains(slot) else { return nil }
+        let frame = rects[slot]
         let lift = trayLift
         let point = CGPoint(x: trayFrame.minX + frame.midX, y: trayFrame.minY + frame.midY)
         let center = trayFrame.center

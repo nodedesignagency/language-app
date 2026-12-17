@@ -9,9 +9,6 @@ enum StickerStyle: CaseIterable, Hashable, Sendable {
     case grape
     case rust
     case ocean
-
-    /// Phrases at least this long are set on two balanced lines, so wide words don't crowd the board.
-    static let wrapThreshold = 11
 }
 
 /// A word sticker on the board, with everything about it that doesn't depend on screen geometry.
@@ -45,9 +42,6 @@ struct WordSticker: Identifiable, Hashable, Sendable {
     }
 
     var isTarget: Bool { slot != nil }
-
-    /// The lines printed on the sticker.
-    var lines: [String] { text.balancedLines(threshold: StickerStyle.wrapThreshold) }
 }
 
 /// Ballistic fall for a decoy when the sentence is solved: a little hop, then gravity.
@@ -68,30 +62,5 @@ struct FallParams: Equatable, Sendable {
     func displacement(at time: Double) -> (dx: Double, dy: Double, spin: Double) {
         let t = max(0, min(time, Self.maxDuration) - delay)
         return (vx * t, vy * t + 0.5 * Self.gravity * t * t, spin * t)
-    }
-}
-
-extension String {
-    /// Splits a phrase into two lines of similar length once it reaches `threshold` characters.
-    /// "s'il vous plaît" → ["s'il vous", "plaît"]. Single words are never split.
-    func balancedLines(threshold: Int) -> [String] {
-        let words = split(separator: " ").map(String.init)
-        guard count >= threshold, words.count > 1 else { return [self] }
-
-        var best = 1
-        var bestDifference = Int.max
-        for split in 1..<words.count {
-            let left = words[..<split].joined(separator: " ").count
-            let right = words[split...].joined(separator: " ").count
-            let difference = abs(left - right)
-            if difference < bestDifference {
-                best = split
-                bestDifference = difference
-            }
-        }
-        return [
-            words[..<best].joined(separator: " "),
-            words[best...].joined(separator: " "),
-        ]
     }
 }

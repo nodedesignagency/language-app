@@ -87,8 +87,7 @@ static let bakery = Lesson(
 
 The seed fixes each sticker's style, tilt, torn edges and position, so the same lesson always
 gets the same board. Change the seed to reshuffle it. Targets always get distinct styles, and
-every style appears equally often. Phrases of 11 or more characters wrap onto two balanced
-lines.
+every style appears equally often. Every sticker is a single line.
 
 ## Design notes
 
@@ -98,6 +97,10 @@ lines.
   lift to placed stickers, so they move with the tray.
 - **Springs only.** All constants are in `Support/Motion.swift`. The decoy fall is real
   ballistics (a small hop, then gravity, driven by `TimelineView`) rather than a tween.
+- **A tray that gives nothing away.** Empty slots are all the same small size, so you can't
+  match words by shape. A placed word takes its own width and the sentence reflows in the same
+  spring. The model computes the slot layout (`BoardLayout.sentenceRows`) and reserves the
+  tray's tallest possible height up front, so the board never shifts mid-game.
 - **1:1 drag.** The finger's offset sits in a scoped `transaction` that strips animation while
   dragging, so a tray hover spring can never add lag to it.
 - **Performance.** `StickerView` is `Equatable` and value-only, so stickers that aren't moving
