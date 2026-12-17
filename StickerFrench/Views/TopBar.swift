@@ -76,31 +76,6 @@ private struct PaperGlassCircle<Label: View>: View {
     }
 }
 
-/// What to do, then the sentence to translate, as one centered group: a small label sitting
-/// right on top of the big sentence.
-struct PromptHeader: View {
-    let instruction: String
-    let prompt: String
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Text(instruction)
-                .font(.rounded(.subheadline, weight: .semibold))
-                .foregroundStyle(Palette.inkSoft)
-
-            Text(prompt)
-                .font(.rounded(.title, weight: .bold))
-                .foregroundStyle(Palette.ink)
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
 /// How it's going, in one quiet centered line under the tray: "Oui !" or the decoy's "why"
 /// line, tinted. Empty until the first answer, so the stickers speak for themselves. No card
 /// and no bubble. Each new message rises in as the old one fades, and the line steps back

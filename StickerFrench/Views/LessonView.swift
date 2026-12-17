@@ -47,14 +47,15 @@ struct LessonView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
 
-                // Room to breathe: the bar stays small and high, and the prompt sits well below it.
+                // The sentence on a torn notepad sheet. Room to breathe around it: the sheets
+                // fanned out behind it reach about 15 pt above and below.
                 PromptHeader(instruction: model.lesson.instruction, prompt: model.lesson.prompt)
-                    .padding(.horizontal, 28)
-                    .padding(.top, 40)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 30)
 
                 TrayView(model: model)
                     .padding(.horizontal, 16)
-                    .padding(.top, 30)
+                    .padding(.top, 32)
 
                 FeedbackLine(feedback: model.feedback, bump: model.feedbackCount, isHolding: model.drag != nil)
                     .padding(.horizontal, 20)
