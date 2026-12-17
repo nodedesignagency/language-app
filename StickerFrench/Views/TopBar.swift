@@ -101,10 +101,10 @@ struct PromptHeader: View {
     }
 }
 
-/// How it's going, in one quiet centered line under the tray: "Oui !" or the decoy's "why"
-/// line, tinted. Empty until the first answer, so the stickers speak for themselves. No card
-/// and no bubble. Each new message rises in as the old one fades, and the line steps back
-/// while a sticker is held.
+/// How it's going, in one quiet line under the tray: the blob reacts (happy or "oops"), with a
+/// short tinted "Oui !" or "Oups !" and the rest in calm ink. Empty until the first answer, so
+/// the stickers speak for themselves. No card and no bubble. Each new message rises in as the
+/// old one fades, the blob pops in with it, and the line steps back while a sticker is held.
 struct FeedbackLine: View {
     let feedback: LessonViewModel.Feedback
     let bump: Int
@@ -120,14 +120,15 @@ struct FeedbackLine: View {
             switch feedback {
             case .correct(let word, let remaining):
                 HintLine(
-                    icon: "checkmark",
-                    message: remaining > 0 ? "Oui ! “\(word)” fits. \(remaining) to go." : "Oui ! That's the whole sentence.",
-                    color: Palette.successInk
+                    mood: .happy,
+                    title: "Oui\u{00A0}!",
+                    message: remaining > 0 ? "“\(word)” fits. \(remaining) to go." : "That's the whole sentence.",
+                    spokenTitle: "Correct."
                 )
                 .id(bump)
                 .transition(transition)
             case .wrong(let reason):
-                HintLine(icon: "lightbulb", message: reason, color: Palette.errorInk)
+                HintLine(mood: .oops, title: "Oups\u{00A0}!", message: reason, spokenTitle: "Not quite.")
                     .id(bump)
                     .transition(transition)
             case .instructions, .solved:
@@ -182,26 +183,52 @@ struct SolvedButtons: View {
     }
 }
 
-/// One feedback message: an SF Symbol and a sentence, centered.
+/// One feedback message: the blob's reaction, then a short tinted title and the rest of the
+/// sentence in calm ink, wrapping under it.
 private struct HintLine: View {
-    let icon: String
+    let mood: BlobMood
+    /// "Oui !" or "Oups !", in the state's color.
+    let title: String
     let message: String
-    let color: Color
+    /// What VoiceOver says for the title (the French interjection reads oddly in English).
+    let spokenTitle: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Image(systemName: icon)
-                .font(.rounded(.subheadline, weight: .semibold))
-                .accessibilityHidden(true)
-            Text(message)
-                .font(.rounded(.subheadline, weight: .medium))
-                .multilineTextAlignment(.center)
+        let isHappy = mood == .happy
+        HStack(alignment: .center, spacing: 10) {
+            ReactionBlob(mood: mood)
+            Text("\(Text(title).font(.rounded(.subheadline, weight: .bold)).foregroundStyle(isHappy ? Palette.successInk : Palette.errorInk)) \(Text(message).font(.rounded(.subheadline, weight: .medium)).foregroundStyle(Palette.inkSoft))")
+                .multilineTextAlignment(.leading)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
         }
-        .foregroundStyle(color)
         .padding(.horizontal, 12)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(spokenTitle) \(message)")
+    }
+}
+
+/// The blob as a small 2D reaction: happy and mint for a right word, "oops" (dot eyes, a
+/// little "o", a sweat drop) and pink for a wrong one. It pops in, tipping over and settling.
+private struct ReactionBlob: View {
+    let mood: BlobMood
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isIn = false
+
+    var body: some View {
+        BlobSticker(mood: mood, tint: mood == .happy ? .mint : .bubblegum)
+            .frame(width: 36, height: 33)
+            .scaleEffect(isIn ? 1 : 0.45)
+            .rotationEffect(.degrees(isIn ? 0 : (mood == .happy ? -16 : 16)))
+            .onAppear {
+                if reduceMotion {
+                    isIn = true
+                } else {
+                    withAnimation(Motion.react) { isIn = true }
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 
