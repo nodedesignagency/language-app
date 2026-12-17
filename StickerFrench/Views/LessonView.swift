@@ -47,13 +47,14 @@ struct LessonView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
 
+                // Room to breathe: the bar stays small and high, and the prompt sits well below it.
                 PromptHeader(instruction: model.lesson.instruction, prompt: model.lesson.prompt)
                     .padding(.horizontal, 28)
-                    .padding(.top, 16)
+                    .padding(.top, 40)
 
                 TrayView(model: model)
                     .padding(.horizontal, 16)
-                    .padding(.top, 22)
+                    .padding(.top, 30)
 
                 FeedbackLine(feedback: model.feedback, bump: model.feedbackCount, isHolding: model.drag != nil)
                     .padding(.horizontal, 20)

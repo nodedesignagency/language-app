@@ -168,7 +168,8 @@ every style appears equally often. Every sticker is a single line.
 - **Top bar:** a glass close button (real Liquid Glass on iOS 26, a paper-glass stand-in on
   iOS 17–18 or Xcode 16) and the session's name, "Daily practice", centered like a navigation
   title. No progress bar or counter: the tray already shows how far the sentence has got.
-- **Prompt:** "Make it in French" sits right on top of the sentence, as one group.
+- **Prompt:** "Make it in French" sits right on top of the sentence, as one group, with room to
+  breathe: 40 pt below the bar and 30 pt above the tray.
 - **Tray:** an empty off-white cardstock box seen from above, with a rounded rim and ~15 pt
   walls (`TrayBox` in the asset catalog, generated in Magnific at 370 × 115 pt, @2x and @3x).
   It's nine-sliced, so the corners never stretch on other widths or sentence heights. Hover,
