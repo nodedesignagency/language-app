@@ -31,7 +31,13 @@ struct TrayView: View {
         .background { TrayBox(tint: tint(for: mood), emphasis: emphasis(for: mood)) }
         .scaleEffect(lift.scale)
         .offset(y: lift.y)
-        .animation(reduceMotion ? Motion.snap : Motion.tray, value: mood)
+        // A drop brings its own spring: the tray settling, the blanks making room and the word
+        // landing move as one. Hover and the red flash come unanimated and get the tray's spring.
+        .transaction(value: mood) { transaction in
+            if transaction.animation == nil {
+                transaction.animation = reduceMotion ? Motion.snap : Motion.tray
+            }
+        }
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .lesson)
         } action: { frame in

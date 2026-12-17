@@ -40,6 +40,12 @@
   bottom like the owner's reference video (`PhysicsWorld`). Physics is only the falling
   animation (the drop and Replay). Once landed the pile is frozen and drag and drop is springs:
   that's how the owner wants it. Respect Reduce Motion.
+- **Drop = one decision, one spring.** Letting go is decided once, by whichever of `dragEnded`
+  and `touchEnded` (the touch state reset) comes first; late events from the same touch are
+  ignored. Never send a sticker home from the reset alone: on the owner's simulator it arrives
+  before the gesture's end, and the word dipped toward the pile before swinging into its slot.
+  A sticker's position is one value (`center`), and a landing moves word, sentence and tray on
+  `Motion.dropIntoSlot`, which doesn't bounce (the owner found the overshoot too bouncy).
 - **Never put stickers inside a `TimelineView`.** The board's clock is a separate invisible view.
   When stickers sat inside it, starting the clock on pickup cut every drag off.
 - **No instruction hint.** The owner asked to hide "Press, drag and drop". Feedback after an

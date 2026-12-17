@@ -13,8 +13,9 @@ enum Motion {
     static let layDown = Animation.spring(response: 0.36, dampingFraction: 0.84)
     /// Drag tilt relaxing back to zero when the finger stops.
     static let settle = Animation.spring(response: 0.26, dampingFraction: 0.78)
-    /// Correct word snapping into its slot, with a little overshoot.
-    static let dropIntoSlot = Animation.spring(response: 0.34, dampingFraction: 0.58)
+    /// Correct word gliding from the finger into its slot and settling, without a bounce. The
+    /// tray settles and the sentence makes room on the same spring.
+    static let dropIntoSlot = Animation.spring(response: 0.36, dampingFraction: 0.86)
     /// A sticker settling back to board size as it lets go, and the lesson changing.
     static let returnHome = Animation.spring(response: 0.42, dampingFraction: 0.66)
     /// Tray glow, lift and red flash.

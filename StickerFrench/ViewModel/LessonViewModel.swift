@@ -64,6 +64,8 @@ final class LessonViewModel {
         var isSynthetic = false
         /// The furthest the finger has pulled, in points: the sticker peels off as it grows.
         var pulled: CGFloat = 0
+        /// Where the finger came down (`.lesson` space). Tells this touch apart from the next.
+        var startLocation: CGPoint?
     }
 
     struct TrayLift: Equatable {
@@ -87,6 +89,8 @@ final class LessonViewModel {
     static let liftScale: CGFloat = 1.1
     static let tapSlop: CGFloat = 10
     static let tapMaxDuration: TimeInterval = 0.35
+    /// How long after letting go a touch's late events are still recognised as its own.
+    static let releasedTouchWindow: TimeInterval = 0.5
     static let trayHitMargin: CGFloat = 14
     /// Pieces appear this far above the top of the lesson space: above the status bar, out of sight.
     static let spawnTop: CGFloat = -110
@@ -128,6 +132,10 @@ final class LessonViewModel {
     /// Which corner of each sticker lifts when it's peeled: the one nearest the finger that
     /// picked it up. Kept after the drag, so the same corner smooths flat where it lands.
     private(set) var peelCorners: [WordSticker.ID: CGPoint] = [:]
+    /// The touch that last let go of a sticker: which sticker, where the finger came down, and
+    /// when it let go. SwiftUI can still deliver that touch's last move and its end just after
+    /// the sticker has been dropped; those must not pick it up again.
+    @ObservationIgnored private var releasedTouch: (id: WordSticker.ID, start: CGPoint, at: Date)?
 
     // MARK: - Board
 
@@ -284,8 +292,9 @@ final class LessonViewModel {
         let isDragging = drag?.id == id
         let isLifted = liftedIDs.contains(id)
 
+        // Where it is, as one point. A finger, a slot and the pile all move the same value, so
+        // a drop is one spring from where the sticker is to where it goes: a straight path.
         var center = CGPoint.zero
-        var offset = CGSize.zero
         var angle = 0.0
         var scale = isLifted ? boardScale * Self.liftScale : boardScale
         var lift = TrayLift.none
@@ -299,12 +308,10 @@ final class LessonViewModel {
             scale = Self.trayScale * lift.scale
             angle = sticker.slotTilt
         } else if isDragging, let drag {
-            center = drag.hold.origin.center
-            offset = drag.hold.translation
+            center = drag.hold.center
             angle = drag.tilt
         } else if let hold = rejections[id] {
-            center = hold.origin.center
-            offset = hold.translation
+            center = hold.center
         } else if let origin = fallOrigins[id] {
             center = origin.center
             angle = origin.angle
@@ -342,7 +349,6 @@ final class LessonViewModel {
         return StickerRenderState(
             sticker: sticker,
             center: center,
-            offset: offset,
             scale: scale,
             angle: angle,
             z: z,
@@ -421,12 +427,19 @@ final class LessonViewModel {
         }
 
         if drag == nil {
+            // The tail of a touch that has already let go of this sticker: not a new pickup.
+            if let released = releasedTouch, released.id == id, let startLocation,
+               hypot(released.start.x - startLocation.x, released.start.y - startLocation.y) < 0.5,
+               Date.now.timeIntervalSince(released.at) < Self.releasedTouchWindow {
+                return
+            }
             guard canPickUp(id), let origin = poses[id] else { return }
+            releasedTouch = nil
             topID = id
             peelCorners[id] = peelCorner(for: id, origin: origin, touching: startLocation)
             animate(Motion.lift) {
                 liftedIDs.insert(id)
-                drag = Drag(id: id, hold: Hold(origin: origin))
+                drag = Drag(id: id, hold: Hold(origin: origin), startLocation: startLocation)
             }
             liftEvents += 1
         }
@@ -445,10 +458,28 @@ final class LessonViewModel {
         updateHover()
     }
 
+    /// The gesture ended, with the finger's last position.
     func dragEnded(_ id: WordSticker.ID, translation: CGSize, velocity: CGSize = .zero) {
-        guard let current = drag, current.id == id else { return }
-        tiltRelaxTask?.cancel()
+        letGo(id, translation: translation)
+    }
 
+    /// The touch is over: the finger lifted, or the system cancelled it (an alert, a call…).
+    /// Comes from the gesture's touch state resetting, which SwiftUI can report before
+    /// `dragEnded`, or instead of it when the touch is cancelled.
+    func touchEnded(_ id: WordSticker.ID) {
+        letGo(id, translation: nil)
+    }
+
+    /// The finger let go: drop the sticker where it is, once. Whichever of `dragEnded` and
+    /// `touchEnded` comes first decides; the other, and any late move from the same touch, is
+    /// ignored. (When the touch reset sent the sticker home and the gesture's end then dropped
+    /// it in the tray, it dipped toward the pile and swung back up into its slot.)
+    private func letGo(_ id: WordSticker.ID, translation: CGSize?) {
+        guard let current = drag, current.id == id, !current.isSynthetic else { return }
+        tiltRelaxTask?.cancel()
+        if let start = current.startLocation { releasedTouch = (id, start, .now) }
+
+        let translation = translation ?? current.hold.translation
         let distance = hypot(translation.width, translation.height)
         let isTap = distance < Self.tapSlop && Date.now.timeIntervalSince(current.startedAt) < Self.tapMaxDuration
         let hold = Hold(origin: current.hold.origin, translation: translation)
@@ -458,13 +489,6 @@ final class LessonViewModel {
         } else {
             returnHome(id)
         }
-    }
-
-    /// The system cancelled the touch (an alert, a call…). Put the sticker back, no penalty.
-    func dragCancelled(_ id: WordSticker.ID) {
-        guard let current = drag, current.id == id, !current.isSynthetic else { return }
-        tiltRelaxTask?.cancel()
-        returnHome(id)
     }
 
     /// VoiceOver activation (and anything else that isn't a drag): same as dropping on the tray.
@@ -604,8 +628,10 @@ final class LessonViewModel {
         let remaining = targetCount - placedIDs.count - 1
         // It lives in the tray now. The pile keeps its gap until Replay.
         world.remove(sticker.id)
-        poses[sticker.id] = nil
+        // One transaction for the whole landing: the word, the sentence making room and the
+        // tray settling all move on the same spring.
         animate(Motion.dropIntoSlot) {
+            poses[sticker.id] = nil
             placedIDs.insert(sticker.id)
             liftedIDs.remove(sticker.id)
             if drag?.id == sticker.id { drag = nil }
@@ -710,7 +736,8 @@ final class LessonViewModel {
         trayFrame.width > 0 && trayFrame.insetBy(dx: -Self.trayHitMargin, dy: -Self.trayHitMargin).contains(point)
     }
 
-    /// The tray animates its own mood changes, so this never mixes a spring into the drag.
+    /// Unanimated on purpose: the tray (and the words riding on it) give a change that brings no
+    /// animation of its own the tray spring, so this never mixes a spring into the drag.
     private func updateHover() {
         guard trayMood != .error, trayMood != .solved else { return }
         let over = drag.map { isOverTray($0.hold.center) } ?? false
@@ -967,8 +994,8 @@ struct StickerRenderState: Identifiable, Equatable {
     let sticker: WordSticker
     var id: WordSticker.ID { sticker.id }
 
+    /// Its middle in the `.lesson` space: in the pile, under the finger, or in its slot.
     var center: CGPoint
-    var offset: CGSize
     var scale: CGFloat
     /// Degrees: the pile's tilt, the slot tilt, or the drag swing.
     var angle: Double

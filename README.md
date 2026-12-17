@@ -45,7 +45,7 @@ current one.
 | Press | The sticker lifts out of the pile: scales to 1.1, straightens to 0°, the shadow deepens, light haptic. The rest of the pile stays put. The end under your finger starts to peel up at a corner, showing the white backing |
 | Drag | Follows the finger 1:1 and swings a few degrees with horizontal velocity. The first 30 pt of pull peel it further off; it stays peeled while you carry it |
 | Over the tray | The tray glows blue and lifts; placed stickers ride along |
-| Correct drop | The next word in the sentence springs into the next blank with a little overshoot and smooths flat as it lands, success haptic |
+| Correct drop | The next word glides straight from the finger into the next blank and settles without a bounce, smoothing flat as it lands; the tray settles and the sentence makes room on the same spring. Success haptic |
 | Wrong drop | Shakes (still peeled), the tray flashes red, then the sticker smooths flat as it springs back to its spot in the pile, error haptic. A decoy shows its "why" line under the tray; a right word too early says what comes first |
 | Drop elsewhere | Smooths flat and springs back to its spot in the pile, no penalty |
 | Tap | Same as dropping on the tray (also the VoiceOver path) |
@@ -143,8 +143,18 @@ every style appears equally often. Every sticker is a single line.
   seventh of the word lifts (9–24 pt past a 5 pt lead), so even "un" stays readable. The peel
   springs up quickly (`Motion.peel`) and smooths flat a little more slowly, with no bounce
   (`Motion.layDown`), wherever the sticker lands.
-- **1:1 drag.** The finger's offset sits in a scoped `transaction` that strips animation while
-  dragging, so a tray hover spring can never add lag to it.
+- **1:1 drag.** A sticker's position is one point (`center`), whether it's in the pile, under
+  the finger or in its slot, so a drop is one spring on a straight path. While dragging it
+  sits in a scoped `transaction` that strips animation, so a tray hover spring can never add
+  lag to it.
+- **Letting go happens once.** SwiftUI reports a finger lifting twice, in no fixed order: the
+  gesture's end and its touch state resetting, and the simulator can follow the reset with a
+  late move of the same touch. Whichever comes first decides (`letGo`), from where the sticker
+  is; the rest of that touch is ignored. Sending the sticker home on the reset made a word
+  dropped in the tray dip toward the pile, then swing up and overshoot into its slot.
+- **One spring per landing.** The word, the sentence making room and the tray settling all
+  move on `Motion.dropIntoSlot`. The tray and the placed words only fall back to
+  `Motion.tray` for changes that bring no animation of their own (hover, the red flash).
 - **Performance.** Each puffy sticker is a few hundred stamped glyph draws, so it's drawn once
   into a bitmap (`Baked`, cached per sticker) and the bitmap is what moves. Without that, the
   drop ran at a handful of frames a second. Shadows stay live on top of the bitmap, so the lift

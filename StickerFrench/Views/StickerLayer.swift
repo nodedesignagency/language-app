@@ -117,12 +117,6 @@ private struct BoardSticker: View {
             } body: { content in
                 content.rotationEffect(.degrees(state.angle))
             }
-            // The finger owns the offset while dragging: never let a spring sneak in.
-            .transaction { transaction in
-                if state.positionIsLive { transaction.animation = nil }
-            } body: { content in
-                content.offset(state.offset)
-            }
             .rotationEffect(.degrees(fall.spin))
             .offset(x: fall.dx, y: fall.dy)
             .allowsHitTesting(state.isVisible)
@@ -132,15 +126,25 @@ private struct BoardSticker: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.activate(sticker.id) }
             .accessibilityHidden(!state.isAccessible)
+            // One point for where it is, pile, finger or slot, so a drop is one spring on a
+            // straight path. The finger owns it while dragging: never let a spring sneak in.
             .transaction { transaction in
                 if state.positionIsLive { transaction.animation = nil }
             } body: { content in
                 content.position(state.center)
             }
-            // Placed stickers ride along when the tray lifts.
-            .animation(reduceMotion ? Motion.snap : Motion.tray, value: state.trayLift)
+            // Placed stickers ride along when the tray lifts. A drop brings its own spring,
+            // which the tray and the sentence share; hover changes come unanimated and get the
+            // tray's.
+            .transaction(value: state.trayLift) { transaction in
+                if transaction.animation == nil {
+                    transaction.animation = reduceMotion ? Motion.snap : Motion.tray
+                }
+            }
+            // The touch is over. SwiftUI can report this before the gesture's end; the model
+            // acts on whichever comes first.
             .onChange(of: isTouching) { _, touching in
-                if !touching { model.dragCancelled(sticker.id) }
+                if !touching { model.touchEnded(sticker.id) }
             }
     }
 
