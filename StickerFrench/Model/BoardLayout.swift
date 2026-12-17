@@ -47,7 +47,7 @@ enum BoardLayout {
                 id: entry.id,
                 text: entry.text,
                 role: entry.role,
-                style: styles[index] ?? .navy,
+                style: styles[index] ?? .lavender,
                 homeTilt: rng.double(in: 4...13) * rng.sign(),
                 slotTilt: rng.double(in: -3...3),
                 variant: rng.next()

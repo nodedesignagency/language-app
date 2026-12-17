@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The win state: a big puffy "Parfait !" sticker slaps onto the (now empty) board,
+/// The win state: a big pink puffy "Parfait !" sticker slaps onto the (now empty) board,
 /// with the French sentence and its English on a card underneath and a few stickers popping
 /// around it.
 struct ParfaitOverlay: View {
@@ -38,7 +38,7 @@ struct ParfaitCollage: View {
     var body: some View {
         ZStack {
             VStack(spacing: 4) {
-                PuffyLabel(lines: ["Parfait\u{00A0}!"], fontSize: 48, ink: StickerStyle.navy.ink)
+                PuffyLabel(lines: ["Parfait\u{00A0}!"], fontSize: 48, ink: StickerStyle.pink.ink)
                     .stickerShadow()
                     .modifier(SlapIn(shown: shown, fromScale: 0.4, fromAngle: -30, toAngle: -5, delay: 0, reduceMotion: reduceMotion))
 
@@ -54,21 +54,20 @@ struct ParfaitCollage: View {
     }
 
     private var answerCard: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 6) {
             Text(solution)
-                .font(.rounded(.title3, weight: .heavy))
-                .foregroundStyle(Palette.cobalt)
-            Text(prompt)
-                .font(.rounded(.subheadline, weight: .medium))
+                .font(.display(.title3))
+                .foregroundStyle(Palette.ink)
+            Text(prompt.lowercased())
+                .font(.label(.caption))
                 .foregroundStyle(Palette.inkSoft)
         }
         .multilineTextAlignment(.center)
-        .frame(width: 240)
+        .frame(width: 236)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 18)
-        .padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Palette.card))
-        .stickerShadow()
+        .padding(.vertical, 16)
+        .background { SoftCard(tint: Palette.success, cornerRadius: 22, emphasis: 0.3) }
     }
 
     private func pop(_ sticker: some View, x: CGFloat, y: CGFloat, delay: Double) -> some View {

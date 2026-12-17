@@ -120,12 +120,16 @@ every style appears equally often. Every sticker is a single line.
 
 ## Look
 
-- **Type:** SF Pro Rounded everywhere, so there are no bundled fonts.
-- **Paper:** cream grid paper with one cobalt accent.
-- **Stickers:** every word is a puffy sticker drawn in one `Canvas`. The letters are white and
-  slightly inflated, with soft shading inside their bottom edges. Around them sits a bold outline
-  in the word's color (navy, berry, forest, grape, rust or ocean), then a little depth, a thin
-  white rim and a soft shadow. Big text inflates more than small text, so short words stay
-  readable.
-- **Decorations:** star, heart and a topical icon (from `Lesson.icon`) use the same recipe.
-- **Mascot:** a blob next to the prompt reacts to each answer: calm, happy, oops, then heart eyes.
+- **Page:** warm greige paper with no pattern.
+- **Type:** New York (serif) for the sentence to translate, lowercase SF Mono for small labels
+  and buttons, SF Pro Rounded for stickers and hints. One line in `Typography.swift` switches
+  back to rounded everywhere.
+- **Accent:** one periwinkle color.
+- **Stickers:** every word is a puffy sticker drawn in one `Canvas`, with pastel letters and a
+  saturated outline of the same hue. Around them sit a little depth, a thin white rim that shades
+  slightly at the bottom like real vinyl, and three stacked warm shadows (contact, short and
+  ambient). Big text inflates more than small text, so short words stay readable.
+- **Surfaces:** cards and the tray share one `SoftCard`, with a warm-white-to-tint fill, a white
+  inner highlight on top, a hairline border that deepens toward the bottom, and layered shadows.
+- **Tray:** each word still to come is a dotted underline.
+- **Mascot:** a blob beside the hint reacts to each answer, as if it's speaking the feedback.

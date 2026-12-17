@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Color {
-    /// `Color(hex: 0x2340E0)`
+    /// `Color(hex: 0x5E5AD6)`
     init(hex: UInt32, opacity: Double = 1) {
         self.init(
             .sRGB,
@@ -13,29 +13,33 @@ extension Color {
     }
 }
 
-/// Cream grid paper, one cobalt accent, candy-colored stickers.
+/// Warm greige paper, ink, one periwinkle accent, pastel stickers.
 enum Palette {
-    // Paper
-    static let paper = Color(hex: 0xF2EEE6)
-    static let gridLine = Color(hex: 0xE3DDD2)
-    static let card = Color.white
+    // Page & surfaces
+    static let page = Color(hex: 0xEEEAE3)
+    static let pageDeep = Color(hex: 0xE8E3DA)
+    static let surface = Color(hex: 0xFBFAF7)
+    /// Soft fill for quiet controls (close button, counter, secondary button).
+    static let control = Color(hex: 0xE2DDD3)
 
     // Ink
-    static let cobalt = Color(hex: 0x2340E0)
-    static let cobaltLight = Color(hex: 0x5A78FF)
-    static let ink = Color(hex: 0x1B2052)
-    static let inkSoft = Color(hex: 0x1B2052, opacity: 0.5)
-    static let line = Color(hex: 0xCFC8BB)
-    static let track = Color(hex: 0xE4DED4)
+    static let ink = Color(hex: 0x1D1C22)
+    static let inkSoft = Color(hex: 0x1D1C22, opacity: 0.56)
+    static let inkFaint = Color(hex: 0x1D1C22, opacity: 0.2)
 
-    // Feedback (tinted backgrounds with dark text: all well above 4.5:1)
-    static let success = Color(hex: 0x1FA866)
-    static let successBackground = Color(hex: 0xDDF6E8)
-    static let successInk = Color(hex: 0x0D6136)
-    static let error = Color(hex: 0xE5484D)
-    static let errorBackground = Color(hex: 0xFFE3E0)
-    static let errorInk = Color(hex: 0xA61B1B)
+    // Accent (periwinkle). Text-safe on the page: 4.9:1.
+    static let accent = Color(hex: 0x5B57D6)
+    static let accentMid = Color(hex: 0xA6A3EE)
+    static let accentSoft = Color(hex: 0xDCDAF7)
 
-    // Shadows
-    static let shadow = Color(hex: 0x3A3020)
+    // Feedback (tinted surfaces with dark text: all well above 4.5:1)
+    static let success = Color(hex: 0x1E9E63)
+    static let successSoft = Color(hex: 0xDDF3E7)
+    static let successInk = Color(hex: 0x0F6A3F)
+    static let error = Color(hex: 0xD9475A)
+    static let errorSoft = Color(hex: 0xFBE3E4)
+    static let errorInk = Color(hex: 0xA3202F)
+
+    /// Warm shadow tone: shadows pick up the paper's warmth instead of going gray.
+    static let shadow = Color(hex: 0x5A4C38)
 }

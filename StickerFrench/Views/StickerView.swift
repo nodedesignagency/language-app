@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// One word sticker: puffy white SF Pro Rounded letters, a bold colored outline that wraps
-/// the whole word, a thin white rim, a little depth underneath, and a soft shadow that
-/// deepens when the sticker is lifted.
+/// One word sticker: puffy pastel SF Pro Rounded letters, a saturated outline of the same hue
+/// that wraps the whole word, a thin white rim, a little depth underneath, and layered warm
+/// shadows that spread out when the sticker is lifted.
 ///
 /// Value-only and `Equatable`: on the board it is wrapped in `.equatable()`, so a sticker
 /// that isn't moving is never redrawn while another one is dragged.
@@ -21,11 +21,13 @@ struct StickerView: View, Equatable {
 }
 
 extension View {
-    /// Contact shadow plus a soft ambient one. Lifted: higher, softer, further away.
+    /// Three stacked warm shadows: a tight contact line where the vinyl meets the paper, a short
+    /// soft one, and a wide faint ambient one. Lifted, they spread out and fall further away.
     func stickerShadow(lifted: Bool = false) -> some View {
         self
-            .shadow(color: Palette.shadow.opacity(lifted ? 0.12 : 0.20), radius: lifted ? 3 : 1, x: 0, y: lifted ? 4 : 1.5)
-            .shadow(color: Palette.shadow.opacity(lifted ? 0.24 : 0.12), radius: lifted ? 16 : 6, x: 0, y: lifted ? 16 : 4)
+            .shadow(color: Palette.shadow.opacity(lifted ? 0.10 : 0.24), radius: lifted ? 1 : 0.4, x: 0, y: lifted ? 1 : 0.6)
+            .shadow(color: Palette.shadow.opacity(lifted ? 0.10 : 0.10), radius: lifted ? 6 : 2, x: 0, y: lifted ? 7 : 1.5)
+            .shadow(color: Palette.shadow.opacity(lifted ? 0.14 : 0.07), radius: lifted ? 22 : 8, x: 0, y: lifted ? 22 : 5)
     }
 }
 
@@ -44,34 +46,28 @@ struct StickerInk: Equatable {
 extension StickerStyle {
     var ink: StickerInk {
         switch self {
-        case .navy: Self.white(outline: 0x22235A, shade: 0xA6AAD8, tint: 0xEEF0FF)
-        case .berry: Self.white(outline: 0x7A1546, shade: 0xEFA7C6, tint: 0xFFEFF5)
-        case .forest: Self.white(outline: 0x0D5238, shade: 0x9CD9BC, tint: 0xEDFCF4)
-        case .grape: Self.white(outline: 0x3A1F7A, shade: 0xC0ADF0, tint: 0xF4F0FF)
-        case .rust: Self.white(outline: 0x833605, shade: 0xF0BD8B, tint: 0xFFF4E8)
-        case .ocean: Self.white(outline: 0x0C4170, shade: 0x9CC8EE, tint: 0xEDF6FF)
+        case .pink: Self.make(face: (0xFFD6E6, 0xFBAECD), outline: 0xD9306A, shade: 0xEE7FA6)
+        case .lavender: Self.make(face: (0xEAE5FF, 0xCFC5FF), outline: 0x5B4BD6, shade: 0xA396F0)
+        case .sky: Self.make(face: (0xDCEFFF, 0xB5DAFF), outline: 0x2878D8, shade: 0x86BDF2)
+        case .mint: Self.make(face: (0xD6F7E7, 0xA9EACB), outline: 0x13935F, shade: 0x74CFA5)
+        case .peach: Self.make(face: (0xFFE6CF, 0xFFC89A), outline: 0xDE6A22, shade: 0xF2A56B)
+        case .butter: Self.make(face: (0xFFF4C2, 0xFFE07A), outline: 0xC98E00, shade: 0xE9C14A)
         }
     }
 
-    private static func white(outline: UInt32, shade: UInt32, tint: UInt32) -> StickerInk {
-        StickerInk(face: [.white, Color(hex: tint)], outline: Color(hex: outline), shade: Color(hex: shade))
+    private static func make(face: (UInt32, UInt32), outline: UInt32, shade: UInt32) -> StickerInk {
+        StickerInk(face: [Color(hex: face.0), Color(hex: face.1)], outline: Color(hex: outline), shade: Color(hex: shade))
     }
 }
 
 extension DecorTint {
-    /// Decoration stickers keep a colored face (a yellow star, a pink heart).
     var ink: StickerInk {
         switch self {
-        case .sunny:
-            StickerInk(face: [Color(hex: 0xFFF1A0), Color(hex: 0xFFCA2E)], outline: Color(hex: 0x7A4E00), shade: Color(hex: 0xE09A00))
-        case .bubblegum:
-            StickerInk(face: [Color(hex: 0xFFC2DA), Color(hex: 0xFF77A8)], outline: Color(hex: 0x7A1546), shade: Color(hex: 0xD9447D))
-        case .cobalt:
-            StickerStyle.navy.ink
-        case .mint:
-            StickerInk(face: [Color(hex: 0xE4FFD6), Color(hex: 0xA9E98A)], outline: Color(hex: 0x2F6B1A), shade: Color(hex: 0x74C255))
-        case .lavender:
-            StickerInk(face: [Color(hex: 0xF1EAFF), Color(hex: 0xC6B0FF)], outline: Color(hex: 0x3A1F7A), shade: Color(hex: 0x9C82E8))
+        case .sunny: StickerStyle.butter.ink
+        case .bubblegum: StickerStyle.pink.ink
+        case .cobalt: StickerStyle.sky.ink
+        case .mint: StickerStyle.mint.ink
+        case .lavender: StickerStyle.lavender.ink
         }
     }
 }
@@ -81,6 +77,8 @@ extension DecorTint {
 /// What a layer of the sticker is painted with. Each shape maps the face gradient onto itself.
 enum PuffyPaint {
     case solid(Color)
+    /// The white rim: bright on top, a touch of gray at the bottom, like the edge of real vinyl.
+    case rim
     case face
 }
 
@@ -128,8 +126,8 @@ enum PuffyCut {
         ring(context, .solid(edge), radius: m.cut + 1, dy: m.depth, dense: false)
 
         // 2. Thin white rim, wrapping the depth too.
-        ring(context, .solid(.white), radius: m.cut, dense: true)
-        ring(context, .solid(.white), radius: m.cut, dy: m.depth, dense: false)
+        ring(context, .rim, radius: m.cut, dense: true)
+        ring(context, .rim, radius: m.cut, dy: m.depth, dense: false)
 
         // 3. Bold outline, with a little depth underneath.
         ring(context, .solid(ink.outline), radius: m.outline, dy: m.depth, dense: false)
@@ -140,19 +138,28 @@ enum PuffyCut {
         context.drawLayer { layer in
             // Soft shading inside the bottom-right edges: the "inflated" look.
             layer.addFilter(.shadow(
-                color: ink.shade,
+                color: ink.shade.opacity(0.7),
                 radius: size * 0.05,
                 x: -size * 0.025,
-                y: -size * 0.055,
+                y: -size * 0.05,
                 blendMode: .sourceAtop,
                 options: [.shadowAbove, .invertsAlpha]
             ))
             // A crisp darker line just inside the edge.
             layer.addFilter(.shadow(
-                color: ink.outline.opacity(0.35),
+                color: ink.outline.opacity(0.22),
                 radius: size * 0.02,
                 x: 0,
                 y: 0,
+                blendMode: .sourceAtop,
+                options: [.shadowAbove, .invertsAlpha]
+            ))
+            // Light catching the top-left edges of each letter.
+            layer.addFilter(.shadow(
+                color: .white.opacity(0.55),
+                radius: size * 0.025,
+                x: size * 0.015,
+                y: size * 0.035,
                 blendMode: .sourceAtop,
                 options: [.shadowAbove, .invertsAlpha]
             ))
@@ -240,6 +247,12 @@ private struct PuffyTextCanvas: View, Equatable {
                     switch paint {
                     case .solid(let color):
                         text.shading = .color(color)
+                    case .rim:
+                        text.shading = .linearGradient(
+                            Gradient(colors: [.white, Color(hex: 0xEAE5EC)]),
+                            startPoint: CGPoint(x: 0, y: rect.minY + rect.height * 0.2),
+                            endPoint: CGPoint(x: 0, y: rect.maxY + fontSize * 0.25)
+                        )
                     case .face:
                         text.shading = .linearGradient(
                             Gradient(colors: ink.face),
@@ -281,6 +294,12 @@ struct SymbolSticker: View {
                 switch paint {
                 case .solid(let color):
                     glyph.shading = .color(color)
+                case .rim:
+                    glyph.shading = .linearGradient(
+                        Gradient(colors: [.white, Color(hex: 0xEAE5EC)]),
+                        startPoint: CGPoint(x: 0, y: rect.minY),
+                        endPoint: CGPoint(x: 0, y: rect.maxY + size * 0.3)
+                    )
                 case .face:
                     glyph.shading = .linearGradient(
                         Gradient(colors: ink.face),
@@ -411,13 +430,13 @@ enum BlobFace {
 
 #Preview("Stickers") {
     let words: [(String, StickerStyle)] = [
-        ("Je", .navy), ("voudrais", .berry), ("un café", .forest),
-        ("s'il vous plaît", .grape), ("bonjour", .rust), ("merci", .ocean),
+        ("Je", .lavender), ("voudrais", .pink), ("un café", .sky),
+        ("s'il vous plaît", .mint), ("bonjour", .peach), ("merci", .butter),
     ]
     ZStack {
-        Palette.paper.ignoresSafeArea()
+        Palette.page.ignoresSafeArea()
         VStack(spacing: 14) {
-            PuffyLabel(lines: ["Parfait\u{00A0}!"], fontSize: 48, ink: StickerStyle.navy.ink)
+            PuffyLabel(lines: ["Parfait\u{00A0}!"], fontSize: 48, ink: StickerStyle.pink.ink)
                 .stickerShadow()
             ForEach(Array(words.enumerated()), id: \.offset) { index, word in
                 StickerView(text: word.0, style: word.1, lifted: index == 3)

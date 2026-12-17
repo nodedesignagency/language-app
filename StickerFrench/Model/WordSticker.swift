@@ -1,14 +1,14 @@
 import Foundation
 
-/// The six sticker colorways: puffy white SF Pro Rounded letters with a bold outline in one of
-/// these colors and a thin white rim. The colors live in `StickerView`.
+/// The six sticker colorways: puffy pastel SF Pro Rounded letters with a saturated outline of
+/// the same hue and a thin white rim. The colors live in `StickerView`.
 enum StickerStyle: CaseIterable, Hashable, Sendable {
-    case navy
-    case berry
-    case forest
-    case grape
-    case rust
-    case ocean
+    case pink
+    case lavender
+    case sky
+    case mint
+    case peach
+    case butter
 }
 
 /// A word sticker on the board, with everything about it that doesn't depend on screen geometry.

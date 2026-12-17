@@ -36,28 +36,9 @@ private struct DecorView: View {
     }
 }
 
-/// Cream graph paper.
+/// Warm greige paper: a plain, quiet page with the faintest top-to-bottom falloff. No pattern.
 struct PaperBackground: View {
     var body: some View {
-        Palette.paper
-            .overlay {
-                Canvas { context, size in
-                    let spacing: CGFloat = 24
-                    var grid = Path()
-                    var x = spacing / 2
-                    while x < size.width {
-                        grid.move(to: CGPoint(x: x, y: 0))
-                        grid.addLine(to: CGPoint(x: x, y: size.height))
-                        x += spacing
-                    }
-                    var y = spacing / 2
-                    while y < size.height {
-                        grid.move(to: CGPoint(x: 0, y: y))
-                        grid.addLine(to: CGPoint(x: size.width, y: y))
-                        y += spacing
-                    }
-                    context.stroke(grid, with: .color(Palette.gridLine), lineWidth: 0.75)
-                }
-            }
+        LinearGradient(colors: [Palette.page, Palette.pageDeep], startPoint: .top, endPoint: .bottom)
     }
 }

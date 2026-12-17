@@ -20,7 +20,7 @@ struct StickerLayer: View {
                 // Peeled-off stickers leave a dotted ghost on the sheet, so you can see where
                 // they came from (and where a wrong one will go back to).
                 ForEach(states.filter(\.showsGhost)) { state in
-                    DottedCapsule(fill: Palette.ink.opacity(0.035), dots: Palette.line)
+                    DottedCapsule(fill: Palette.ink.opacity(0.03), dots: Palette.inkFaint)
                         .frame(width: state.ghostSize.width, height: state.ghostSize.height)
                         .rotationEffect(.degrees(state.sticker.homeTilt))
                         .position(state.home)
