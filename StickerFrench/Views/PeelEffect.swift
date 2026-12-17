@@ -4,9 +4,15 @@ import SwiftUI
 /// sticker, so its white backing shows, with a soft shadow under the flap. The geometry lives
 /// in `PeelFold`. Flat, it clips nothing and draws nothing extra.
 ///
+/// The flap is the sticker's own baked bitmap (see `Baked`), drawn once more in a `Canvas`:
+/// clipped to the peeled part, mirrored across the fold line and tinted to the backing. Plain
+/// Core Graphics transforms, so it lands exactly where `PeelFold` says.
+///
 /// Animatable, so the peel springs in and smooths back out with whatever animation changes it.
 struct PeelEffect: ViewModifier, Animatable {
     var peel: StickerPeel
+    /// The sticker art's `Baked` key, to find its bitmap for the flap.
+    let artKey: String
 
     var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
         get { AnimatablePair(peel.amount, AnimatablePair(peel.dx, peel.dy)) }
@@ -16,58 +22,78 @@ struct PeelEffect: ViewModifier, Animatable {
     func body(content: Content) -> some View {
         content
             // The part still stuck to the sheet.
-            .clipShape(PeelClip(peel: peel, peeledSide: false))
+            .clipShape(PeelClip(peel: peel))
             .overlay {
                 if peel.amount > 0.004 {
-                    PeelFlap(peel: peel, silhouette: content)
+                    PeelFlap(peel: peel, artKey: artKey)
                 }
             }
     }
 }
 
-/// One side of the fold line: what's still on the sheet, or the part that lifted.
+/// The part of the sticker still on the sheet: everything before the fold line.
 private struct PeelClip: Shape {
     var peel: StickerPeel
-    var peeledSide: Bool
 
     func path(in rect: CGRect) -> Path {
         let fold = PeelFold(size: rect.size, peel: peel)
-        guard !fold.isFlat else {
-            return peeledSide ? Path() : Path(rect.insetBy(dx: -40, dy: -40))
-        }
-        let points = fold.polygon(in: rect, margin: 40, peeledSide: peeledSide)
-        guard points.count >= 3 else { return Path() }
-        var path = Path()
-        path.addLines(points)
-        path.closeSubpath()
-        return path
+        guard !fold.isFlat else { return Path(rect.insetBy(dx: -40, dy: -40)) }
+        return Path(polygon: fold.polygon(in: rect, margin: 40, peeledSide: false))
     }
 }
 
 /// The lifted part, folded back over the sticker: its backing in the sticker's own shape,
 /// darker where it bends at the crease and catching the light just after it.
-private struct PeelFlap<Silhouette: View>: View {
+private struct PeelFlap: View {
     let peel: StickerPeel
-    let silhouette: Silhouette
+    let artKey: String
+
+    @Environment(\.displayScale) private var displayScale
+
+    /// Room around the sticker's frame for the flap and its shadow to spill into.
+    private static let bleed: CGFloat = 24
 
     var body: some View {
-        // The flap casts more shadow the further it has lifted.
-        let lift = min(1, max(0, peel.amount) / 0.45)
-        Canvas { context, size in
-            let fold = PeelFold(size: size, peel: peel)
-            let crease = fold.crease(size: size)
-            context.fill(
-                Path(CGRect(origin: .zero, size: size)),
-                with: .linearGradient(Self.backing(depth: fold.depth), startPoint: crease.start, endPoint: crease.end)
-            )
+        GeometryReader { proxy in
+            let size = proxy.size
+            let art = BakeCache.image(for: BakeCache.key(artKey, size: size, scale: displayScale))
+            let bleed = Self.bleed
+            let scale = displayScale
+            // The flap casts more shadow the further it has lifted.
+            let lift = min(1, max(0, peel.amount) / 0.45)
+
+            Canvas { context, _ in
+                let fold = PeelFold(size: size, peel: peel)
+                guard !fold.isFlat, let art else { return }
+                let frame = CGRect(origin: .zero, size: size)
+                let peeled = Path(polygon: fold.polygon(in: frame, margin: 40, peeledSide: true))
+                let m = fold.reflection(size: size)
+                let mirror = CGAffineTransform(
+                    a: CGFloat(m.a), b: CGFloat(m.b), c: CGFloat(m.c), d: CGFloat(m.d), tx: CGFloat(m.tx), ty: CGFloat(m.ty)
+                )
+                let crease = fold.crease(size: size)
+
+                // Everything below is in the sticker's own points.
+                context.translateBy(x: bleed, y: bleed)
+                // A short soft shadow under the flap, and a crisp line where its edge meets the sticker.
+                context.addFilter(.shadow(color: Palette.shadow.opacity(0.16 * lift), radius: 3.5, x: 0, y: 2.5))
+                context.addFilter(.shadow(color: Palette.shadow.opacity(0.26 * lift), radius: 0.7, x: 0, y: 0.6))
+                context.drawLayer { flap in
+                    // Fold the peeled part back across the fold line…
+                    flap.concatenate(mirror)
+                    flap.clip(to: peeled)
+                    // …in the sticker's own shape…
+                    flap.draw(Image(decorative: art, scale: scale), in: frame)
+                    // …showing its backing instead of its face.
+                    flap.blendMode = .sourceIn
+                    flap.fill(
+                        Path(frame),
+                        with: .linearGradient(Self.backing(depth: fold.depth), startPoint: crease.start, endPoint: crease.end)
+                    )
+                }
+            }
+            .padding(-bleed)
         }
-        .mask {
-            silhouette.clipShape(PeelClip(peel: peel, peeledSide: true))
-        }
-        .modifier(FoldOver(peel: peel))
-        // A crisp line where the flap's edge meets the sticker, and a short soft one under it.
-        .shadow(color: Palette.shadow.opacity(0.26 * lift), radius: 0.7, x: 0, y: 0.6)
-        .shadow(color: Palette.shadow.opacity(0.16 * lift), radius: 3.5, x: 0, y: 2.5)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -90,20 +116,13 @@ private struct PeelFlap<Silhouette: View>: View {
     }
 }
 
-/// Mirrors the flap across the fold line, onto the sticker.
-private struct FoldOver: GeometryEffect {
-    var peel: StickerPeel
-
-    var animatableData: EmptyAnimatableData {
-        get { EmptyAnimatableData() }
-        set {}
-    }
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        let m = PeelFold(size: size, peel: peel).reflection(size: size)
-        return ProjectionTransform(CGAffineTransform(
-            a: CGFloat(m.a), b: CGFloat(m.b), c: CGFloat(m.c), d: CGFloat(m.d), tx: CGFloat(m.tx), ty: CGFloat(m.ty)
-        ))
+private extension Path {
+    /// A closed polygon, or an empty path for fewer than three points.
+    init(polygon points: [CGPoint]) {
+        self.init()
+        guard points.count >= 3 else { return }
+        addLines(points)
+        closeSubpath()
     }
 }
 

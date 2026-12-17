@@ -131,9 +131,10 @@ every style appears equally often. Every sticker is a single line.
 - **The peel.** Word stickers are wide and short, so a held sticker peels from the end
   nearest your finger, with a fold line that runs almost top to bottom and leans 8–24° toward
   the corner under it. The flap folds back across the word instead of flipping up off it.
-  `PeelEffect` clips the sticker at the fold line, then draws the peeled part mirrored over it:
-  the sticker's own outline in its white backing, a little darker where it bends and catching
-  the light just after, with a crisp contact shadow and a short soft one under it. About a
+  `PeelEffect` clips the sticker at the fold line, then draws the peeled part mirrored over it
+  in one `Canvas`, from the sticker's baked bitmap with plain Core Graphics transforms: the
+  sticker's own outline in its white backing, a little darker where it bends and catching the
+  light just after, with a crisp contact shadow and a short soft one under it. About a
   seventh of the word lifts (9–24 pt past a 5 pt lead), so even "un" stays readable. The peel
   springs up quickly (`Motion.peel`) and smooths flat a little more slowly, with no bounce
   (`Motion.layDown`), wherever the sticker lands.

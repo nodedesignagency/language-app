@@ -18,7 +18,7 @@ struct StickerView: View, Equatable {
 
     var body: some View {
         PuffyLabel(lines: [text], fontSize: Self.fontSize, ink: style.ink)
-            .modifier(PeelEffect(peel: peel))
+            .modifier(PeelEffect(peel: peel, artKey: PuffyLabel.bakeKey(lines: [text], fontSize: Self.fontSize, ink: style.ink)))
             // Peels up quickly under the finger; smooths flat a little more slowly where it lands.
             .animation(peel.amount > 0 ? Motion.peel : Motion.layDown, value: peel)
             .stickerShadow(lifted: lifted)
@@ -185,9 +185,14 @@ struct PuffyLabel: View {
     let fontSize: CGFloat
     let ink: StickerInk
 
+    /// The `Baked` key for this art. The peel looks its bitmap up for the flap.
+    static func bakeKey(lines: [String], fontSize: CGFloat, ink: StickerInk) -> String {
+        "puffy|\(lines.joined(separator: "\n"))|\(fontSize)|\(String(describing: ink))"
+    }
+
     var body: some View {
         Baked(
-            key: "puffy|\(lines.joined(separator: "\n"))|\(fontSize)|\(String(describing: ink))",
+            key: Self.bakeKey(lines: lines, fontSize: fontSize, ink: ink),
             content: PuffyArt(lines: lines, fontSize: fontSize, ink: ink)
         )
     }
