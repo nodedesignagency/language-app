@@ -17,7 +17,7 @@ struct LessonView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The page's look (see `PageStyle`). Debug builds switch it with a double tap on an empty
     /// part of the page; it's remembered between runs.
-    @AppStorage("pageStyle") private var pageStyle: PageStyle = .ripple
+    @AppStorage("pageStyle") private var pageStyle: PageStyle = .rings
 
     init(
         lesson: Lesson,

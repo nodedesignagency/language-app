@@ -12,12 +12,20 @@
 - **Premium but playful.** The stickers are the hero. Keep everything around them quiet:
   - one accent color;
   - generous but not empty spacing.
-- **The page is vibrant now (owner's request).** The default page is the ripple pattern
-  (`PageStyle.ripple`: pixel-stepped blues with one tangerine ribbon, `RipplePattern` +
-  `PageBackdrop`). Crayon and the old plain paper are kept as options; a double tap on an empty
-  part of the page switches in debug builds. Text written straight on the page must use the
-  `@Environment(\.pageStyle)` colors (`page.ink`, `page.inkSoft`, ...), never `Palette.ink`,
-  which is unreadable on the blues. Cards, the tray and stickers keep their own surfaces.
+- **The page is vibrant now (owner's request).** A glow of color with a pale, textured pattern
+  moving over it, drawn by Metal shaders (`PagePatterns.metal` + `PageBackdrop`) the way Dwell's
+  wrap pages do theirs (`nodedesignagency/dwell`: `SwirlStripesLive`, `SteppedWavesLive`).
+  Default `PageStyle.rings` (crayon rings on violet); `lanes` (green) and `swoop` (tangerine)
+  are options, and the old plain paper; a double tap on an empty part of the page switches in
+  debug builds. The owner rejected a pixel-stepped look as cheap: keep edges smooth and the
+  texture analog (crayon, grain, spray). Text written straight on the page must use the
+  `@Environment(\.pageStyle)` colors (`page.ink`, `page.inkSoft`, ...), never `Palette.ink`
+  directly: white on violet, ink on green and tangerine. Cards, the tray and stickers keep their
+  own surfaces.
+- **Shaders:** write them in a plain subset (float math, single `.x` or `.r` members, no
+  swizzles, no half literals), so they also compile as C++ for preview renders on Linux. Pass
+  colors opaque with a separate strength. Never put the stickers inside the backdrop's
+  `TimelineView`.
 - **No "AI look".** Avoid generic gray blurs, random decorative patterns and heavy embossing.
   Shadows are layered and warm (contact + short + ambient). Surfaces have small real details:
   an inner highlight and a border that deepens toward the bottom.

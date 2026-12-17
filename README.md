@@ -62,7 +62,6 @@ StickerFrench/
     StickerShape.swift             Puffy metrics, and where each sticker's vinyl sits in its frame
     StickerPeel.swift              Which corner peels and how far, and the fold line's geometry
     BoardLayout.swift              Seeded styles and tilts, the drop plan, decorations, tray rows
-    RipplePattern.swift            The vibrant page as data: pixel ripples, ribbon, dotted edges
     Decor.swift                    Non-interactive decoration kinds
     SeededGenerator.swift          SplitMix64, so every board is reproducible
   ViewModel/LessonViewModel.swift  Placed state, drag state, feedback and the win sequence
@@ -76,7 +75,8 @@ StickerFrench/
     TopBar.swift                   Glass close + title bar, feedback line, buttons
     PromptNote.swift               The prompt on a taped paper slip (or the kept notepad-sheet look)
     DecorLayer.swift               Decoration stickers (they join the pile), paper background
-    PageBackdrop.swift             The page: ripple (drawn once into a bitmap), crayon or paper
+    PageBackdrop.swift             The page: a moving pattern (rings, lanes, swoop) or paper
+    PagePatterns.metal             The patterns' shaders: crayon rings, lanes, sprayed swoops
     ParfaitSticker.swift           The win collage
     Shapes.swift                   Sparkle, blob, heart
   Support/                         SF Pro Rounded helpers, palette, page styles, spring constants
@@ -159,20 +159,26 @@ every style appears equally often. Every sticker is a single line.
 
 ## Look
 
-- **Page:** vibrant by default. Broad ripples in two blues, violet at the top drifting to
-  cobalt at the bottom, sweep across the screen from far off the bottom left, stepped on a 6 pt
-  pixel grid. Bands vary in width and their outlines wobble. One tangerine ribbon runs through
-  them below the feedback line and down into the pile, the way the words travel. Wherever two
-  inks meet, the edge breaks up like a riso print: first stepped blocks, then a few loose
-  4 pt specks that never touch. It's pure maths (`RipplePattern`), drawn once per screen size
-  into a bitmap (`PageBackdrop`), so it costs nothing while stickers move. Two other pages are
-  kept: **crayon**, oil pastel and wax crayon strokes in the same blues with tangerine and pink
-  flecks (`CrayonPage` in the asset catalog, generated in Magnific), calmed with a blue wash;
-  and the original quiet greige **paper**. In debug builds, a double tap on an empty part of the
-  page switches between them; the choice sticks between runs. Text written straight on the page
-  (the title, the feedback line) takes its colors from `PageStyle`: white on the blues, with
-  pale mint and pink for "Oui !" and "Oups !" and a soft indigo shadow, at least 4.5:1 where it
-  sits.
+- **Page:** vibrant, textured and gently moving, drawn the way Dwell's wrap pages draw theirs:
+  a glow of color (lighter behind the tray) with a pale, textured pattern flowing over it and a
+  fine paper grain over all, a pixel at a time on the GPU (`PagePatterns.metal`, shown by
+  `PageBackdrop` in its own 30 fps `TimelineView`, never around the stickers). Still under
+  Reduce Motion. Three patterns, after the owner's references:
+  - **Rings** (the default): hand-drawn crayon rings on a violet glow, rippling out from behind
+    the tray where the words land, a new one every 7 s; ragged, streaky edges like wax on
+    paper; one ring in four is a dotted line (like the tray's dotted blanks) whose dots march
+    slowly round.
+  - **Lanes**: four pale lanes running round a green page like a transit line with rounded
+    bends, a dashed line marching along them the way the words travel.
+  - **Swoop**: big bands sweeping up from the bottom left on a tangerine glow, sprayed in out
+    of grain on one side, crisp with a soft light rim on the other, drifting outward; a dashed
+    cream line rides one band in three.
+  - **Paper**: the original quiet greige.
+
+  In debug builds, a double tap on an empty part of the page switches between them; the choice
+  sticks between runs. Text written straight on the page (the title, the feedback line) takes
+  its colors from `PageStyle`: white with a soft indigo shadow on the violet, ink on the green
+  and tangerine.
 - **Type:** SF Pro Rounded everywhere.
 - **Accent:** one periwinkle color.
 - **Stickers:** every word is a puffy sticker drawn in one `Canvas`, with pastel letters and a
