@@ -178,6 +178,9 @@ every style appears equally often. Every sticker is a single line.
   walls (`TrayBox` in the asset catalog, generated in Magnific at 370 × 115 pt, @2x and @3x).
   It's nine-sliced, so the corners never stretch on other widths or sentence heights. Hover,
   error and solved wash it in the tint. Each word still to come is a dotted underline on its floor.
-- **Feedback:** no instruction line. After each answer, one quiet centered line under the tray
-  (in the style of the mood app) says "Oui !" or why it's wrong, tinted green or red. It swaps in
-  with a small rise and steps back while you hold a sticker.
+- **Feedback:** no instruction line. After each answer, one quiet line under the tray: the blob
+  reacts as a small 2D character (happy and mint for a right word; "oops" and pink, with dot eyes,
+  a little "o" and a sweat drop, for a wrong one) and pops in with a bouncy spring. Beside it a
+  short bold "Oui !" or "Oups !" in green or red, then the rest ("“Je” fits. 3 to go." or why
+  it's wrong) in calm grey ink, like the right/wrong panels in Duolingo, Brilliant and Mimo but
+  without a card. It swaps in with a small rise and steps back while you hold a sticker.
