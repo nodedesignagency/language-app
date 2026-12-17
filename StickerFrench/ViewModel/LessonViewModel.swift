@@ -488,7 +488,7 @@ final class LessonViewModel {
               stickerSizes.count == stickers.count
         else { return }
 
-        let decor = BoardLayout.decor(board: boardFrame, tray: trayFrame, seed: lesson.seed)
+        let decor = BoardLayout.decor(board: boardFrame, seed: lesson.seed, icon: lesson.icon)
         let stickerArea = stickers.reduce(CGFloat(0)) { total, sticker in
             let size = stickerSizes[sticker.id] ?? .zero
             return total + size.width * size.height

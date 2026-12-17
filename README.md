@@ -59,16 +59,14 @@ StickerFrench/
   ViewModel/LessonViewModel.swift  Placed state, drag state, feedback and the win sequence
   Views/
     LessonView.swift               The screen
-    StickerView.swift              The six sticker materials (style enum → look)
+    StickerView.swift              Puffy sticker recipe: words, symbols, blob characters
     StickerLayer.swift             Positions, gestures, shake, wiggle and the gravity fall
     TrayView.swift                 Tray card, dashed slots, flow layout
-    TopBar.swift                   Close, progress, counter, prompt header, hint pill, buttons
-    DecorLayer.swift               Star, heart, doodles, paper background
+    TopBar.swift                   Close, progress, counter, prompt header + mascot, hint pill, buttons
+    DecorLayer.swift               Decoration stickers, grid-paper background
     ParfaitSticker.swift           The win collage
-    Shapes.swift                   Pixel corners, torn paper, tape, starburst, heart…
-  Support/                         Fonts, palette, spring constants
-  Resources/Fonts/                 Bundled fonts, registered at launch (no Info.plist edits)
-Licenses/                          Font licenses (OFL 1.1, Apache 2.0)
+    Shapes.swift                   Sparkle, blob, heart
+  Support/                         SF Pro Rounded helpers, palette, spring constants
 ```
 
 ## Adding a lesson
@@ -112,8 +110,14 @@ lines.
   uses Dynamic Type (capped at accessibility2); stickers are fixed size. Touch targets are at
   least 44 pt.
 
-## Fonts
+## Look
 
-Modak (puffy), Silkscreen (pixel), Permanent Marker (handwriting), Archivo Black (chunky),
-Bungee (chrome) and Instrument Serif Italic (paper scrap), all from Google Fonts. Licenses are
-in `/Licenses`.
+- **Type:** SF Pro Rounded everywhere, so there are no bundled fonts.
+- **Paper:** cream grid paper with one cobalt accent.
+- **Stickers:** every word is a puffy sticker drawn in one `Canvas`. The letters are white and
+  slightly inflated, with soft shading inside their bottom edges. Around them sits a bold outline
+  in the word's color (navy, berry, forest, grape, rust or ocean), then a little depth, a thin
+  white rim and a soft shadow. Big text inflates more than small text, so short words stay
+  readable.
+- **Decorations:** star, heart and a topical icon (from `Lesson.icon`) use the same recipe.
+- **Mascot:** a blob next to the prompt reacts to each answer: calm, happy, oops, then heart eyes.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Close button, chunky progress bar and a little "0/4" counter tag.
+/// Close button, progress bar and a "0/4" counter.
 struct TopBar: View {
     let placed: Int
     let total: Int
@@ -12,34 +12,34 @@ struct TopBar: View {
         HStack(spacing: 12) {
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .black))
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: 44, height: 44)
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Palette.cobalt)
+                    .frame(width: 40, height: 40)
                     .background {
                         Circle()
-                            .fill(.white)
-                            .shadow(color: .black.opacity(0.10), radius: 3, x: 0, y: 2)
+                            .fill(Palette.card)
+                            .shadow(color: Palette.shadow.opacity(0.10), radius: 4, x: 0, y: 2)
                     }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(SquishStyle())
             .accessibilityLabel("Close lesson")
 
             ProgressTrack(progress: total > 0 ? Double(placed) / Double(total) : 0)
-                .frame(height: 18)
+                .frame(height: 12)
                 .accessibilityElement()
                 .accessibilityLabel("Progress")
                 .accessibilityValue("\(placed) of \(total) words placed")
 
             Text("\(placed)/\(total)")
-                .font(StickerFont.silkscreen.scaled(15, relativeTo: .subheadline))
+                .font(.rounded(.subheadline, weight: .bold))
+                .monospacedDigit()
                 .contentTransition(.numericText(value: Double(placed)))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(Palette.ink))
-                .padding(3)
-                .background(Capsule().fill(.white))
-                .rotationEffect(.degrees(4))
+                .foregroundStyle(Palette.cobalt)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .overlay(Capsule().strokeBorder(Palette.cobalt, lineWidth: 1.5))
                 .accessibilityHidden(true) // the progress bar already says this
         }
         .animation(reduceMotion ? Motion.snap : Motion.progress, value: placed)
@@ -51,61 +51,95 @@ private struct ProgressTrack: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let height = proxy.size.height
-            let width = max(height, proxy.size.width * progress)
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Palette.ink.opacity(0.07))
+                    .fill(Palette.track)
                 Capsule()
-                    .fill(Palette.lime)
+                    .fill(LinearGradient(colors: [Palette.cobaltLight, Palette.cobalt], startPoint: .top, endPoint: .bottom))
                     .overlay(alignment: .top) {
-                        // Shine
                         Capsule()
-                            .fill(.white.opacity(0.6))
-                            .frame(height: 4)
-                            .padding(.horizontal, 7)
-                            .padding(.top, 4)
+                            .fill(.white.opacity(0.35))
+                            .frame(height: 3)
+                            .padding(.horizontal, 6)
+                            .padding(.top, 2.5)
                     }
-                    .overlay { Capsule().strokeBorder(Palette.ink, lineWidth: 2) }
-                    .frame(width: width)
+                    .frame(width: max(proxy.size.height, proxy.size.width * progress))
                     .opacity(progress > 0 ? 1 : 0)
             }
         }
-        .overlay { Capsule().strokeBorder(Palette.ink, lineWidth: 2) }
     }
 }
 
-/// "Make it in French" on a strip of lime tape, then the English sentence, big and bold.
+/// "Make it in French" chip, the English sentence in big cobalt type, and the mascot.
 struct PromptHeader: View {
     let instruction: String
     let prompt: String
+    let mood: BlobMood
+    let bump: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(instruction)
-                .font(StickerFont.archivoBlack.scaled(12, relativeTo: .caption))
-                .textCase(.uppercase)
-                .tracking(0.8)
-                .foregroundStyle(Palette.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(TapeShape().fill(Palette.lime))
-                .rotationEffect(.degrees(-2.5))
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(instruction)
+                    .font(.rounded(.caption, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Palette.cobalt))
 
-            Text(prompt)
-                .font(.system(.largeTitle, weight: .black))
-                .tracking(-0.6)
-                .foregroundStyle(Palette.ink)
-                .lineLimit(3)
-                .minimumScaleFactor(0.7)
+                Text(prompt)
+                    .font(.rounded(.largeTitle, weight: .heavy))
+                    .tracking(-0.5)
+                    .foregroundStyle(Palette.cobalt)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+
+            Mascot(mood: mood, bump: bump)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// The bottom hint pill. It speaks for the game (instructions, "oui !", the decoy's "why"
+/// A little blob who reacts: content while you think, happy on a right word, "oops" on a
+/// wrong one, heart eyes when the sentence is done.
+struct Mascot: View {
+    let mood: BlobMood
+    let bump: Int
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        BlobSticker(mood: mood, tint: .sunny)
+            .frame(width: 66, height: 60)
+            .keyframeAnimator(initialValue: Bounce(), trigger: reduceMotion ? 0 : bump) { content, bounce in
+                content
+                    .scaleEffect(bounce.scale)
+                    .rotationEffect(.degrees(bounce.angle))
+            } keyframes: { _ in
+                KeyframeTrack(\.scale) {
+                    SpringKeyframe(1.16, duration: 0.12, spring: .snappy)
+                    SpringKeyframe(1, duration: 0.4, spring: .bouncy)
+                }
+                KeyframeTrack(\.angle) {
+                    SpringKeyframe(-9, duration: 0.1, spring: .snappy)
+                    SpringKeyframe(7, duration: 0.12, spring: .snappy)
+                    SpringKeyframe(0, duration: 0.3, spring: .bouncy)
+                }
+            }
+            .rotationEffect(.degrees(6))
+            .accessibilityHidden(true)
+    }
+
+    private struct Bounce {
+        var scale: Double = 1
+        var angle: Double = 0
+    }
+}
+
+/// The bottom hint pill. It speaks for the game (instructions, "Oui !", the decoy's "why"
 /// line), then becomes Replay + Continue once the sentence is solved.
 struct HintBar: View {
     let feedback: LessonViewModel.Feedback
@@ -125,7 +159,7 @@ struct HintBar: View {
                     Button(action: onReplay) {
                         Label("Replay", systemImage: "arrow.counterclockwise")
                     }
-                    .buttonStyle(StickerButtonStyle(kind: .secondary))
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
 
                     Button(action: onContinue) {
                         HStack(spacing: 8) {
@@ -133,7 +167,7 @@ struct HintBar: View {
                             Image(systemName: "arrow.right")
                         }
                     }
-                    .buttonStyle(StickerButtonStyle(kind: .primary))
+                    .buttonStyle(PillButtonStyle(kind: .primary))
                 }
                 .transition(.scale(scale: 0.85).combined(with: .opacity))
             } else {
@@ -142,7 +176,7 @@ struct HintBar: View {
                         content.scaleEffect(scale)
                     } keyframes: { _ in
                         KeyframeTrack {
-                            SpringKeyframe(1.07, duration: 0.1, spring: .snappy)
+                            SpringKeyframe(1.06, duration: 0.1, spring: .snappy)
                             SpringKeyframe(1, duration: 0.3, spring: .bouncy)
                         }
                     }
@@ -160,10 +194,10 @@ private struct HintPill: View {
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: icon)
-                .font(.system(.subheadline, weight: .black))
+                .font(.rounded(.body, weight: .bold))
                 .accessibilityHidden(true)
             Text(message)
-                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                .font(.rounded(.subheadline, weight: .semibold))
                 .multilineTextAlignment(.leading)
                 .lineLimit(3)
                 .minimumScaleFactor(0.85)
@@ -171,16 +205,13 @@ private struct HintPill: View {
         }
         .foregroundStyle(foreground)
         .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .frame(minHeight: 48)
+        .padding(.vertical, 13)
+        .frame(minHeight: 50)
         .background {
-            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-            shape
+            RoundedRectangle(cornerRadius: 25, style: .continuous)
                 .fill(background)
-                .background(shape.stroke(.white, lineWidth: 8)) // 4 pt die-cut margin
-                .shadow(color: .black.opacity(0.12), radius: 6, x: 0, y: 4)
+                .shadow(color: Palette.shadow.opacity(0.08), radius: 8, x: 0, y: 4)
         }
-        .padding(4)
         .accessibilityElement(children: .combine)
     }
 
@@ -198,69 +229,56 @@ private struct HintPill: View {
     private var icon: String {
         switch feedback {
         case .instructions, .solved: "hand.point.up.left.fill"
-        case .correct: "checkmark"
-        case .wrong: "xmark"
+        case .correct: "checkmark.circle.fill"
+        case .wrong: "xmark.circle.fill"
         }
     }
 
     private var foreground: Color {
         switch feedback {
-        case .correct: Palette.ink
-        case .instructions, .solved, .wrong: .white
+        case .instructions, .solved: Palette.cobalt
+        case .correct: Palette.successInk
+        case .wrong: Palette.errorInk
         }
     }
 
     private var background: Color {
         switch feedback {
-        case .instructions, .solved: Palette.ink
-        case .correct: Palette.lime
-        case .wrong: Palette.error
+        case .instructions, .solved: Palette.card
+        case .correct: Palette.successBackground
+        case .wrong: Palette.errorBackground
         }
     }
 }
 
-/// Die-cut button: a colored chip with a white margin. Squishes on press.
-struct StickerButtonStyle: ButtonStyle {
+/// Capsule buttons: filled cobalt (primary) or outlined (secondary). Squish on press.
+struct PillButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary }
     var kind: Kind
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.headline, design: .rounded, weight: .heavy))
-            .foregroundStyle(kind == .primary ? Color.white : Palette.ink)
+            .font(.rounded(.headline, weight: .bold))
+            .foregroundStyle(kind == .primary ? Color.white : Palette.cobalt)
             .padding(.horizontal, 22)
-            .frame(minHeight: 52)
+            .frame(minHeight: 54)
             .frame(maxWidth: kind == .primary ? .infinity : nil)
             .background {
-                Capsule()
-                    .fill(fill)
-                    .overlay {
-                        Capsule().fill(
-                            LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0)], startPoint: .top, endPoint: .center)
-                        )
-                    }
-                    .overlay {
-                        if kind == .secondary {
-                            Capsule().strokeBorder(Palette.ink, lineWidth: 2)
-                        }
-                    }
+                if kind == .primary {
+                    Capsule().fill(LinearGradient(colors: [Palette.cobaltLight, Palette.cobalt], startPoint: .top, endPoint: .bottom))
+                } else {
+                    Capsule().fill(Palette.card)
+                        .overlay(Capsule().strokeBorder(Palette.cobalt, lineWidth: 1.5))
+                }
             }
-            .padding(4)
-            .background(Capsule().fill(.white))
-            .compositingGroup()
-            .shadow(color: .black.opacity(configuration.isPressed ? 0.10 : 0.16), radius: configuration.isPressed ? 2 : 6, x: 0, y: configuration.isPressed ? 1 : 5)
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .rotationEffect(.degrees(configuration.isPressed ? -1.5 : 0))
+            .shadow(
+                color: Palette.shadow.opacity(configuration.isPressed ? 0.06 : 0.12),
+                radius: configuration.isPressed ? 2 : 8,
+                x: 0,
+                y: configuration.isPressed ? 1 : 4
+            )
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .animation(Motion.lift, value: configuration.isPressed)
-    }
-
-    private var fill: AnyShapeStyle {
-        switch kind {
-        case .primary:
-            AnyShapeStyle(LinearGradient(colors: [Palette.accentTop, Palette.accentBottom], startPoint: .top, endPoint: .bottom))
-        case .secondary:
-            AnyShapeStyle(Palette.lime)
-        }
     }
 }
 

@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// One die-cut word sticker. Six materials, each with a thick white border and a soft
-/// shadow that deepens when the sticker is lifted.
+/// One word sticker: puffy white SF Pro Rounded letters, a bold colored outline that wraps
+/// the whole word, a thin white rim, a little depth underneath, and a soft shadow that
+/// deepens when the sticker is lifted.
 ///
 /// Value-only and `Equatable`: on the board it is wrapped in `.equatable()`, so a sticker
 /// that isn't moving is never redrawn while another one is dragged.
@@ -11,271 +12,427 @@ struct StickerView: View, Equatable {
     var variant: UInt64 = 0
     var lifted = false
 
-    /// The white die-cut margin around every sticker.
-    static let border: CGFloat = 5
-
-    private var lines: [String] { text.balancedLines(threshold: style.wrapThreshold) }
+    static let fontSize: CGFloat = 30
 
     var body: some View {
-        face
-            .padding(Self.border)
-            .compositingGroup()
-            // Contact shadow + ambient shadow. Lifted: higher, softer, further away.
-            .shadow(color: .black.opacity(lifted ? 0.10 : 0.16), radius: lifted ? 3 : 0.8, x: 0, y: lifted ? 4 : 1)
-            .shadow(color: .black.opacity(lifted ? 0.24 : 0.10), radius: lifted ? 18 : 5, x: 0, y: lifted ? 18 : 3)
-            .fixedSize()
+        PuffyLabel(
+            lines: text.balancedLines(threshold: StickerStyle.wrapThreshold),
+            fontSize: Self.fontSize,
+            ink: style.ink
+        )
+        .stickerShadow(lifted: lifted)
     }
-
-    @ViewBuilder private var face: some View {
-        switch style {
-        case .puffy: puffy
-        case .pixel: pixel
-        case .stickyNote: stickyNote
-        case .chunky: chunky
-        case .chrome: chrome
-        case .paperScrap: paperScrap
-        }
-    }
-
-    // MARK: - Materials
-
-    /// Puffy bubble letters on a soft pink chip.
-    private var puffy: some View {
-        TypeSet(lines: lines, font: .modak, size: 27, trim: 0.2, nudge: 0.076)
-            .foregroundStyle(
-                LinearGradient(colors: [Palette.pinkInkTop, Palette.pinkInkBottom], startPoint: .top, endPoint: .bottom)
-            )
-            .shadow(color: .white.opacity(0.75), radius: 0, x: -0.8, y: -1)
-            .shadow(color: Palette.pinkExtrude, radius: 0, x: 0, y: 2.2)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 8)
-            .background {
-                DieCut(
-                    shape: Capsule(),
-                    fill: LinearGradient(colors: [Palette.pinkChipTop, Palette.pinkChipBottom], startPoint: .top, endPoint: .bottom)
-                )
-            }
-    }
-
-    /// Pixel font on a bold blue chip.
-    private var pixel: some View {
-        TypeSet(lines: lines, font: .silkscreen, size: 16, trim: 0.06, nudge: -0.03)
-            .foregroundStyle(.white)
-            .shadow(color: Palette.navy, radius: 0, x: 2, y: 2)
-            .padding(.horizontal, 15)
-            .padding(.vertical, 12)
-            .background {
-                DieCut(shape: PixelRect(step: 4), fill: Palette.electricBlue, join: .miter, gloss: false)
-                    .overlay(alignment: .topLeading) {
-                        // 8-bit highlight
-                        HStack(spacing: 3) {
-                            Rectangle().frame(width: 10, height: 3)
-                            Rectangle().frame(width: 3, height: 3)
-                        }
-                        .foregroundStyle(.white.opacity(0.45))
-                        .offset(x: 9, y: 5)
-                    }
-            }
-    }
-
-    /// Handwritten word on a yellow sticky note with a strip of tape.
-    private var stickyNote: some View {
-        TypeSet(lines: lines, font: .permanentMarker, size: 20, trim: 0.15, nudge: -0.016)
-            .foregroundStyle(Palette.ink.opacity(0.88))
-            .padding(.horizontal, 12)
-            .padding(.top, 15)
-            .padding(.bottom, 11)
-            .frame(minWidth: 70, minHeight: 62)
-            .background {
-                DieCut(
-                    shape: Rectangle(),
-                    fill: LinearGradient(colors: [Palette.noteTop, Palette.noteBottom], startPoint: .top, endPoint: .bottom),
-                    join: .miter,
-                    gloss: false
-                )
-                .overlay(alignment: .bottomTrailing) {
-                    CornerCurl()
-                        .fill(LinearGradient(colors: [Palette.noteCurl, Palette.noteTop], startPoint: .bottomTrailing, endPoint: .topLeading))
-                        .frame(width: 13, height: 13)
-                }
-            }
-            .overlay(alignment: .top) {
-                TapeStrip(tint: .white)
-                    .frame(width: 46, height: 15)
-                    .rotationEffect(.degrees(Double(variant % 13) - 6))
-                    .offset(y: -9)
-            }
-    }
-
-    /// Chunky black type on a lime chip.
-    private var chunky: some View {
-        TypeSet(lines: lines, font: .archivoBlack, size: 20, trim: 0, nudge: -0.024)
-            .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-                DieCut(shape: shape, fill: Palette.lime)
-                    .overlay { shape.strokeBorder(Palette.ink, lineWidth: 2) }
-            }
-    }
-
-    /// Chrome / metallic sticker.
-    private var chrome: some View {
-        TypeSet(lines: lines, font: .bungee, size: 17, trim: 0.08, nudge: 0.06)
-            .foregroundStyle(
-                LinearGradient(colors: [Color(hex: 0x4A525C), Color(hex: 0x15181C)], startPoint: .top, endPoint: .bottom)
-            )
-            .shadow(color: .white.opacity(0.95), radius: 0, x: 0, y: 1.2)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 11)
-            .background {
-                DieCut(shape: Capsule(), fill: Self.chromeGradient, gloss: false)
-                    .overlay {
-                        Capsule().strokeBorder(
-                            LinearGradient(colors: [.white, Color(hex: 0x7D848D)], startPoint: .top, endPoint: .bottom),
-                            lineWidth: 1.5
-                        )
-                    }
-                    .overlay {
-                        // Diagonal sheen
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .white.opacity(0), location: 0.25),
-                                        .init(color: .white.opacity(0.7), location: 0.42),
-                                        .init(color: .white.opacity(0), location: 0.55),
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    }
-            }
-            .overlay(alignment: .topTrailing) {
-                Image(systemName: "sparkle")
-                    .font(.system(size: 11, weight: .black))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.3), radius: 0.6)
-                    .offset(x: -5, y: 1)
-            }
-    }
-
-    /// Serif italic on a torn cream paper scrap.
-    private var paperScrap: some View {
-        TypeSet(lines: lines, font: .instrumentSerifItalic, size: 27, trim: 0.07, nudge: -0.08)
-            .foregroundStyle(Palette.creamInk)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 8)
-            .background {
-                let shape = TornPaper(seed: variant)
-                DieCut(shape: shape, fill: Palette.cream, gloss: false)
-                    .overlay {
-                        ZStack(alignment: .leading) {
-                            RuledLines().stroke(Palette.ruledBlue, lineWidth: 1)
-                            Rectangle().fill(Palette.marginRed).frame(width: 1).padding(.leading, 9)
-                        }
-                        .clipShape(shape)
-                    }
-            }
-    }
-
-    private static let chromeGradient = LinearGradient(
-        stops: [
-            .init(color: Color(hex: 0xFDFEFF), location: 0),
-            .init(color: Color(hex: 0xC9CFD6), location: 0.3),
-            .init(color: Color(hex: 0x959CA5), location: 0.5),
-            .init(color: Color(hex: 0xF2F4F6), location: 0.54),
-            .init(color: Color(hex: 0xB6BCC4), location: 0.8),
-            .init(color: Color(hex: 0xE6E9ED), location: 1),
-        ],
-        startPoint: .top,
-        endPoint: .bottom
-    )
 }
 
-// MARK: - Building blocks
+extension View {
+    /// Contact shadow plus a soft ambient one. Lifted: higher, softer, further away.
+    func stickerShadow(lifted: Bool = false) -> some View {
+        self
+            .shadow(color: Palette.shadow.opacity(lifted ? 0.12 : 0.20), radius: lifted ? 3 : 1, x: 0, y: lifted ? 4 : 1.5)
+            .shadow(color: Palette.shadow.opacity(lifted ? 0.24 : 0.12), radius: lifted ? 16 : 6, x: 0, y: lifted ? 16 : 4)
+    }
+}
 
-/// Sticker type, one `Text` per line. Display fonts carry very different amounts of
-/// built-in line spacing, so each style trims its line box (`trim`, in ems) and nudges the
-/// glyphs (`nudge`, in ems) until the letters sit optically centered on the chip.
-private struct TypeSet: View {
-    let lines: [String]
-    let font: StickerFont
-    let size: CGFloat
-    let trim: CGFloat
-    let nudge: CGFloat
+// MARK: - Ink
 
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                Text(line)
-                    .font(font.fixed(size))
-                    .padding(.vertical, -trim * size)
-                    .offset(y: nudge * size)
+/// Colors for a puffy sticker.
+struct StickerInk: Equatable {
+    /// The letter face, top to bottom.
+    var face: [Color]
+    /// The bold outline.
+    var outline: Color
+    /// The soft shading inside the bottom-right edges that makes the letters look inflated.
+    var shade: Color
+}
+
+extension StickerStyle {
+    var ink: StickerInk {
+        switch self {
+        case .navy: Self.white(outline: 0x22235A, shade: 0xA6AAD8, tint: 0xEEF0FF)
+        case .berry: Self.white(outline: 0x7A1546, shade: 0xEFA7C6, tint: 0xFFEFF5)
+        case .forest: Self.white(outline: 0x0D5238, shade: 0x9CD9BC, tint: 0xEDFCF4)
+        case .grape: Self.white(outline: 0x3A1F7A, shade: 0xC0ADF0, tint: 0xF4F0FF)
+        case .rust: Self.white(outline: 0x833605, shade: 0xF0BD8B, tint: 0xFFF4E8)
+        case .ocean: Self.white(outline: 0x0C4170, shade: 0x9CC8EE, tint: 0xEDF6FF)
+        }
+    }
+
+    private static func white(outline: UInt32, shade: UInt32, tint: UInt32) -> StickerInk {
+        StickerInk(face: [.white, Color(hex: tint)], outline: Color(hex: outline), shade: Color(hex: shade))
+    }
+}
+
+extension DecorTint {
+    /// Decoration stickers keep a colored face (a yellow star, a pink heart).
+    var ink: StickerInk {
+        switch self {
+        case .sunny:
+            StickerInk(face: [Color(hex: 0xFFF1A0), Color(hex: 0xFFCA2E)], outline: Color(hex: 0x7A4E00), shade: Color(hex: 0xE09A00))
+        case .bubblegum:
+            StickerInk(face: [Color(hex: 0xFFC2DA), Color(hex: 0xFF77A8)], outline: Color(hex: 0x7A1546), shade: Color(hex: 0xD9447D))
+        case .cobalt:
+            StickerStyle.navy.ink
+        case .mint:
+            StickerInk(face: [Color(hex: 0xE4FFD6), Color(hex: 0xA9E98A)], outline: Color(hex: 0x2F6B1A), shade: Color(hex: 0x74C255))
+        case .lavender:
+            StickerInk(face: [Color(hex: 0xF1EAFF), Color(hex: 0xC6B0FF)], outline: Color(hex: 0x3A1F7A), shade: Color(hex: 0x9C82E8))
+        }
+    }
+}
+
+// MARK: - The puffy recipe
+
+/// What a layer of the sticker is painted with. Each shape maps the face gradient onto itself.
+enum PuffyPaint {
+    case solid(Color)
+    case face
+}
+
+/// Draws one puffy sticker into a `Canvas`. The glyph is "stamped" in rings of offsets to grow
+/// outlines that follow its shape, then painted back to front:
+/// faint edge → white rim → colored outline (with depth) → inflated face with inner shading.
+enum PuffyCut {
+    struct Metrics {
+        /// How much the letters themselves are fattened. Grows with size: big titles get the
+        /// full bubble look, small words keep their counters open and stay legible.
+        let inflate: CGFloat
+        let outline: CGFloat
+        let rim: CGFloat
+        let depth: CGFloat
+
+        init(size: CGFloat) {
+            inflate = max(0, size * 0.045 - 1)
+            outline = inflate + size * 0.15
+            rim = size * 0.07
+            depth = size * 0.07
+        }
+
+        var cut: CGFloat { outline + rim }
+        /// Room needed around the glyph so nothing is clipped.
+        var margin: CGFloat { cut + depth + 3 }
+    }
+
+    static func draw(
+        in context: inout GraphicsContext,
+        size: CGFloat,
+        ink: StickerInk,
+        stamp: (GraphicsContext, PuffyPaint, CGPoint) -> Void
+    ) {
+        let m = Metrics(size: size)
+
+        func ring(_ ctx: GraphicsContext, _ paint: PuffyPaint, radius: CGFloat, dy: CGFloat = 0, dense: Bool) {
+            for unit in dense ? Contour.disc : Contour.ring {
+                stamp(ctx, paint, CGPoint(x: unit.x * radius, y: unit.y * radius + dy))
             }
         }
+
+        // 1. Faint outer edge, so the white rim reads on light paper.
+        let edge = Color.black.opacity(0.06)
+        ring(context, .solid(edge), radius: m.cut + 1, dense: false)
+        ring(context, .solid(edge), radius: m.cut + 1, dy: m.depth, dense: false)
+
+        // 2. Thin white rim, wrapping the depth too.
+        ring(context, .solid(.white), radius: m.cut, dense: true)
+        ring(context, .solid(.white), radius: m.cut, dy: m.depth, dense: false)
+
+        // 3. Bold outline, with a little depth underneath.
+        ring(context, .solid(ink.outline), radius: m.outline, dy: m.depth, dense: false)
+        ring(context, .solid(ink.outline), radius: m.outline, dense: true)
+
+        // 4. The inflated face, drawn as one inner layer so the shading follows the face's
+        //    outer edge rather than each stamped copy.
+        context.drawLayer { layer in
+            // Soft shading inside the bottom-right edges: the "inflated" look.
+            layer.addFilter(.shadow(
+                color: ink.shade,
+                radius: size * 0.05,
+                x: -size * 0.025,
+                y: -size * 0.055,
+                blendMode: .sourceAtop,
+                options: [.shadowAbove, .invertsAlpha]
+            ))
+            // A crisp darker line just inside the edge.
+            layer.addFilter(.shadow(
+                color: ink.outline.opacity(0.35),
+                radius: size * 0.02,
+                x: 0,
+                y: 0,
+                blendMode: .sourceAtop,
+                options: [.shadowAbove, .invertsAlpha]
+            ))
+            layer.drawLayer { face in
+                if m.inflate > 0.3 {
+                    ring(face, .face, radius: m.inflate, dense: true)
+                } else {
+                    stamp(face, .face, .zero)
+                }
+            }
+        }
+    }
+}
+
+/// Unit offsets used to stamp a shape into an outline.
+enum Contour {
+    /// 24 points on the unit circle.
+    static let ring: [CGPoint] = (0..<24).map { step in
+        let angle = Double(step) / 24 * 2 * .pi
+        return CGPoint(x: cos(angle), y: sin(angle))
+    }
+    /// The ring plus two smaller rings and the center: fills counters and tight corners.
+    static let disc: [CGPoint] = ring + [0.33, 0.66].flatMap { radius in
+        (0..<12).map { step in
+            let angle = (Double(step) + 0.5) / 12 * 2 * .pi
+            return CGPoint(x: cos(angle) * radius, y: sin(angle) * radius)
+        }
+    } + [.zero]
+}
+
+// MARK: - Puffy text
+
+/// Text as a puffy sticker. Hidden copies of the text give it its size; one `Canvas` draws it.
+struct PuffyLabel: View {
+    let lines: [String]
+    let fontSize: CGFloat
+    let ink: StickerInk
+
+    private var lineGap: CGFloat { -fontSize * 0.2 }
+    private var tracking: CGFloat { -fontSize * 0.015 }
+
+    var body: some View {
+        let font = Font.roundedFixed(fontSize, weight: .black)
+        VStack(spacing: lineGap) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line).tracking(tracking)
+            }
+        }
+        .font(font)
         .multilineTextAlignment(.center)
         .fixedSize()
+        .hidden()
+        .padding(PuffyCut.Metrics(size: fontSize).margin)
+        .overlay {
+            PuffyTextCanvas(lines: lines, font: font, fontSize: fontSize, lineGap: lineGap, tracking: tracking, ink: ink)
+        }
     }
 }
 
-/// A filled shape with a white die-cut margin that follows its outline: the outer half of a
-/// thick white stroke, plus a hairline so the white reads against light paper.
-struct DieCut<S: Shape, Fill: ShapeStyle>: View {
-    let shape: S
-    let fill: Fill
-    var border: CGFloat = StickerView.border
-    var join: CGLineJoin = .round
-    var gloss = true
+private struct PuffyTextCanvas: View, Equatable {
+    let lines: [String]
+    let font: Font
+    let fontSize: CGFloat
+    let lineGap: CGFloat
+    let tracking: CGFloat
+    let ink: StickerInk
 
     var body: some View {
-        shape
-            .fill(fill)
-            .overlay {
-                if gloss {
-                    shape.fill(
-                        LinearGradient(
-                            colors: [.white.opacity(0.5), .white.opacity(0)],
-                            startPoint: .top,
-                            endPoint: UnitPoint(x: 0.5, y: 0.6)
+        Canvas { context, size in
+            // Lay the lines out exactly like the hidden VStack: centered, stacked.
+            let resolved = lines.map { context.resolve(Text($0).tracking(tracking).font(font)) }
+            let sizes = resolved.map { $0.measure(in: CGSize(width: 10_000, height: 10_000)) }
+            let blockHeight = sizes.reduce(0) { $0 + $1.height } + lineGap * CGFloat(max(sizes.count - 1, 0))
+            var lineRects: [CGRect] = []
+            var y = (size.height - blockHeight) / 2
+            for lineSize in sizes {
+                lineRects.append(CGRect(x: (size.width - lineSize.width) / 2, y: y, width: lineSize.width, height: lineSize.height))
+                y += lineSize.height + lineGap
+            }
+
+            PuffyCut.draw(in: &context, size: fontSize, ink: ink) { ctx, paint, offset in
+                for index in resolved.indices {
+                    var text = resolved[index]
+                    let rect = lineRects[index]
+                    switch paint {
+                    case .solid(let color):
+                        text.shading = .color(color)
+                    case .face:
+                        text.shading = .linearGradient(
+                            Gradient(colors: ink.face),
+                            startPoint: CGPoint(x: 0, y: rect.minY + rect.height * 0.25),
+                            endPoint: CGPoint(x: 0, y: rect.maxY - rect.height * 0.15)
                         )
-                    )
+                    }
+                    ctx.draw(text, at: CGPoint(x: rect.midX + offset.x, y: rect.midY + offset.y))
                 }
             }
-            .background {
-                shape.stroke(.white, style: StrokeStyle(lineWidth: border * 2, lineJoin: join))
-            }
-            .background {
-                shape.stroke(Color.black.opacity(0.07), style: StrokeStyle(lineWidth: border * 2 + 1, lineJoin: join))
-            }
+        }
     }
 }
 
-/// Semi-transparent washi tape.
-struct TapeStrip: View {
-    var tint: Color
+// MARK: - Decoration stickers
+
+/// An SF Symbol as a puffy sticker.
+struct SymbolSticker: View {
+    let symbol: String
+    let tint: DecorTint
+    var size: CGFloat = 30
 
     var body: some View {
-        TapeShape()
-            .fill(tint.opacity(0.6))
-            .overlay(TapeShape().stroke(Color.black.opacity(0.06), lineWidth: 0.5))
+        let side = size + PuffyCut.Metrics(size: size).margin * 2
+        Canvas { context, canvasSize in
+            var glyph = context.resolve(Image(systemName: symbol))
+            let natural = glyph.size
+            let scale = size / max(natural.width, natural.height, 1)
+            let glyphSize = CGSize(width: natural.width * scale, height: natural.height * scale)
+            let rect = CGRect(
+                x: (canvasSize.width - glyphSize.width) / 2,
+                y: (canvasSize.height - glyphSize.height) / 2,
+                width: glyphSize.width,
+                height: glyphSize.height
+            )
+            let ink = tint.ink
+
+            PuffyCut.draw(in: &context, size: size, ink: ink) { ctx, paint, offset in
+                switch paint {
+                case .solid(let color):
+                    glyph.shading = .color(color)
+                case .face:
+                    glyph.shading = .linearGradient(
+                        Gradient(colors: ink.face),
+                        startPoint: CGPoint(x: 0, y: rect.minY),
+                        endPoint: CGPoint(x: 0, y: rect.maxY)
+                    )
+                }
+                ctx.draw(glyph, in: rect.offsetBy(dx: offset.x, dy: offset.y))
+            }
+        }
+        // Symbols resolve at the environment's font size: match it so they stay crisp.
+        .font(.system(size: size, weight: .black, design: .rounded))
+        .frame(width: side, height: side)
+        .stickerShadow()
     }
 }
 
-#Preview("All materials") {
-    let samples: [(String, StickerStyle)] = [
-        ("voudrais", .puffy), ("un café", .pixel), ("s'il vous plaît", .stickyNote),
-        ("Je", .chunky), ("bonjour", .chrome), ("le pain", .paperScrap),
-        ("s'il vous plaît", .puffy), ("je suis", .chrome),
+/// A little blob character with a face, in the same puffy style.
+struct BlobSticker: View {
+    let mood: BlobMood
+    let tint: DecorTint
+
+    var body: some View {
+        Canvas { context, size in
+            let m = PuffyCut.Metrics(size: min(size.width, size.height) * 0.4)
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: m.cut + 1, dy: m.cut + 1)
+            let blob = BlobShape().path(in: rect)
+            let ink = tint.ink
+
+            let outlines: [(width: CGFloat, color: Color)] = [
+                (m.cut + 1, Color.black.opacity(0.06)),
+                (m.cut, Color.white),
+                (m.outline - m.inflate, ink.outline),
+            ]
+            for (width, color) in outlines {
+                context.stroke(blob, with: .color(color), style: StrokeStyle(lineWidth: width * 2, lineJoin: .round))
+            }
+
+            context.drawLayer { layer in
+                layer.addFilter(.shadow(
+                    color: ink.shade,
+                    radius: rect.width * 0.06,
+                    x: -rect.width * 0.03,
+                    y: -rect.width * 0.07,
+                    blendMode: .sourceAtop,
+                    options: [.shadowAbove, .invertsAlpha]
+                ))
+                layer.fill(blob, with: .linearGradient(
+                    Gradient(colors: ink.face),
+                    startPoint: CGPoint(x: 0, y: rect.minY),
+                    endPoint: CGPoint(x: 0, y: rect.maxY)
+                ))
+            }
+            BlobFace.draw(mood, in: rect, context: context)
+        }
+        .stickerShadow()
+    }
+}
+
+/// Faces for `BlobSticker` and the mascot.
+enum BlobFace {
+    static let ink = Color(hex: 0x2A2833)
+    static let blush = Color(hex: 0xFF7FA0, opacity: 0.55)
+
+    static func draw(_ mood: BlobMood, in rect: CGRect, context: GraphicsContext) {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+        }
+        let weight = max(1.6, rect.width * 0.05)
+        let line = StrokeStyle(lineWidth: weight, lineCap: .round, lineJoin: .round)
+        let w = rect.width, h = rect.height
+
+        // Blush
+        for x in [0.24, 0.76] {
+            context.fill(Path(ellipseIn: CGRect(x: p(x, 0).x - w * 0.09, y: p(0, 0.6).y - h * 0.05, width: w * 0.18, height: h * 0.1)), with: .color(blush))
+        }
+
+        var face = Path()
+        switch mood {
+        case .calm:
+            // Closed eyes ‿ ‿ and a small smile.
+            for x in [0.33, 0.67] {
+                face.move(to: p(x - 0.07, 0.48))
+                face.addQuadCurve(to: p(x + 0.07, 0.48), control: p(x, 0.56))
+            }
+            face.move(to: p(0.44, 0.63))
+            face.addQuadCurve(to: p(0.56, 0.63), control: p(0.5, 0.69))
+            context.stroke(face, with: .color(ink), style: line)
+
+        case .happy:
+            // Happy ^ ^ eyes and an open smile.
+            for x in [0.33, 0.67] {
+                face.move(to: p(x - 0.07, 0.52))
+                face.addQuadCurve(to: p(x + 0.07, 0.52), control: p(x, 0.4))
+            }
+            context.stroke(face, with: .color(ink), style: line)
+            var mouth = Path()
+            mouth.move(to: p(0.41, 0.6))
+            mouth.addQuadCurve(to: p(0.59, 0.6), control: p(0.5, 0.78))
+            mouth.closeSubpath()
+            context.fill(mouth, with: .color(ink))
+
+        case .oops:
+            // Dot eyes, a little "o", and a sweat drop.
+            for x in [0.34, 0.66] {
+                context.fill(Path(ellipseIn: CGRect(x: p(x, 0).x - w * 0.04, y: p(0, 0.45).y, width: w * 0.08, height: h * 0.1)), with: .color(ink))
+            }
+            context.stroke(Path(ellipseIn: CGRect(x: p(0.5, 0).x - w * 0.045, y: p(0, 0.6).y, width: w * 0.09, height: h * 0.09)), with: .color(ink), style: line)
+            var drop = Path()
+            drop.move(to: p(0.84, 0.18))
+            drop.addQuadCurve(to: p(0.84, 0.36), control: p(0.74, 0.32))
+            drop.addQuadCurve(to: p(0.84, 0.18), control: p(0.94, 0.32))
+            context.fill(drop, with: .color(Color(hex: 0x8FD0FF)))
+
+        case .love:
+            // Heart eyes and a smile.
+            for x in [0.33, 0.67] {
+                let size = w * 0.15
+                let heart = HeartPath.path(in: CGRect(x: p(x, 0).x - size / 2, y: p(0, 0.42).y, width: size, height: size * 0.9))
+                context.fill(heart, with: .color(Color(hex: 0xFF4F8B)))
+            }
+            face.move(to: p(0.42, 0.62))
+            face.addQuadCurve(to: p(0.58, 0.62), control: p(0.5, 0.72))
+            context.stroke(face, with: .color(ink), style: line)
+        }
+    }
+}
+
+#Preview("Stickers") {
+    let words: [(String, StickerStyle)] = [
+        ("Je", .navy), ("voudrais", .berry), ("un café", .forest),
+        ("s'il vous plaît", .grape), ("bonjour", .rust), ("merci", .ocean),
     ]
     ZStack {
         Palette.paper.ignoresSafeArea()
-        VStack(spacing: 22) {
-            ForEach(Array(samples.enumerated()), id: \.offset) { index, sample in
-                StickerView(text: sample.0, style: sample.1, variant: UInt64(index * 7), lifted: index == 2)
+        VStack(spacing: 14) {
+            PuffyLabel(lines: ["Parfait\u{00A0}!"], fontSize: 48, ink: StickerStyle.navy.ink)
+                .stickerShadow()
+            ForEach(Array(words.enumerated()), id: \.offset) { index, word in
+                StickerView(text: word.0, style: word.1, lifted: index == 3)
                     .rotationEffect(.degrees(index.isMultiple(of: 2) ? -6 : 5))
+            }
+            HStack(spacing: 12) {
+                SymbolSticker(symbol: "cup.and.saucer.fill", tint: .cobalt)
+                SymbolSticker(symbol: "star.fill", tint: .sunny)
+                SymbolSticker(symbol: "heart.fill", tint: .bubblegum)
+                BlobSticker(mood: .calm, tint: .mint).frame(width: 56, height: 52)
+                BlobSticker(mood: .love, tint: .sunny).frame(width: 56, height: 52)
             }
         }
     }

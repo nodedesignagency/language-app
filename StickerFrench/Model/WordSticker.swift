@@ -1,24 +1,17 @@
 import Foundation
 
-/// The six sticker materials. Every word on the board gets one; the rendering lives in `StickerView`.
+/// The six sticker colorways: puffy white SF Pro Rounded letters with a bold outline in one of
+/// these colors and a thin white rim. The colors live in `StickerView`.
 enum StickerStyle: CaseIterable, Hashable, Sendable {
-    /// Puffy bubble letters on a soft pink chip.
-    case puffy
-    /// Pixel font on a bold blue chip.
-    case pixel
-    /// Handwritten word on a yellow sticky note with a strip of tape.
-    case stickyNote
-    /// Chunky black type on a lime chip.
-    case chunky
-    /// Chrome / metallic sticker.
-    case chrome
-    /// Serif italic on a torn cream paper scrap.
-    case paperScrap
+    case navy
+    case berry
+    case forest
+    case grape
+    case rust
+    case ocean
 
     /// Phrases at least this long are set on two balanced lines, so wide words don't crowd the board.
-    var wrapThreshold: Int {
-        self == .stickyNote ? 8 : 11
-    }
+    static let wrapThreshold = 11
 }
 
 /// A word sticker on the board, with everything about it that doesn't depend on screen geometry.
@@ -54,7 +47,7 @@ struct WordSticker: Identifiable, Hashable, Sendable {
     var isTarget: Bool { slot != nil }
 
     /// The lines printed on the sticker.
-    var lines: [String] { text.balancedLines(threshold: style.wrapThreshold) }
+    var lines: [String] { text.balancedLines(threshold: StickerStyle.wrapThreshold) }
 }
 
 /// Ballistic fall for a decoy when the sentence is solved: a little hop, then gravity.

@@ -47,7 +47,7 @@ enum BoardLayout {
                 id: entry.id,
                 text: entry.text,
                 role: entry.role,
-                style: styles[index] ?? .chunky,
+                style: styles[index] ?? .navy,
                 homeTilt: rng.double(in: 4...13) * rng.sign(),
                 slotTilt: rng.double(in: -3...3),
                 variant: rng.next()
@@ -75,56 +75,37 @@ enum BoardLayout {
 
     // MARK: Decoration
 
-    /// Scrapbook decoration around the board edges, plus a few sparkles above the tray.
-    static func decor(board: CGRect, tray: CGRect, seed: UInt64, arrowLabel: String = "drop it here!") -> [DecorPlacement] {
+    /// Four die-cut decoration stickers near the board's edges: the lesson's own icon, a star,
+    /// a heart and a little blob character. Words are scattered around them.
+    static func decor(board: CGRect, seed: UInt64, icon: String) -> [DecorPlacement] {
         var rng = SeededGenerator(seed: seed &+ 0xDEC0)
         func jitter(_ amount: Double = 6) -> CGFloat {
             CGFloat(rng.double(in: -amount...amount))
         }
 
         let b = board
-        var items: [DecorPlacement] = [
+        return [
             DecorPlacement(
-                id: 0, kind: .checker,
-                center: CGPoint(x: b.maxX - 22, y: b.maxY - 8),
-                tilt: -7, isObstacle: false
+                id: 0, kind: .symbol(icon, .cobalt),
+                center: CGPoint(x: b.maxX - 38 + jitter(), y: b.minY + 32 + jitter(4)),
+                tilt: rng.double(in: 6...16), isObstacle: true
             ),
             DecorPlacement(
-                id: 1, kind: .squiggle,
-                center: CGPoint(x: b.minX + 6, y: b.minY + b.height * 0.44 + jitter(10)),
-                tilt: 76, isObstacle: false
+                id: 1, kind: .symbol("star.fill", .sunny),
+                center: CGPoint(x: b.minX + 30 + jitter(4), y: b.minY + b.height * 0.36 + jitter(10)),
+                tilt: -rng.double(in: 6...18), isObstacle: true
             ),
             DecorPlacement(
-                id: 2, kind: .arrow(label: arrowLabel),
-                center: CGPoint(x: b.minX + 70 + jitter(4), y: b.minY + 32),
-                tilt: -3 + rng.double(in: -2...2), isObstacle: true
+                id: 2, kind: .blob(.calm, .mint),
+                center: CGPoint(x: b.maxX - 32, y: b.minY + b.height * 0.66 + jitter(10)),
+                tilt: rng.double(in: -10...10), isObstacle: true
             ),
             DecorPlacement(
-                id: 3, kind: .star,
-                center: CGPoint(x: b.maxX - 36 + jitter(), y: b.minY + 30 + jitter(4)),
-                tilt: rng.double(in: 8...20), isObstacle: true
-            ),
-            DecorPlacement(
-                id: 4, kind: .smiley,
-                center: CGPoint(x: b.maxX - 26, y: b.minY + b.height * 0.62 + jitter(12)),
-                tilt: rng.double(in: -12...12), isObstacle: true
-            ),
-            DecorPlacement(
-                id: 5, kind: .heart,
-                center: CGPoint(x: b.minX + 32 + jitter(), y: b.maxY - 30 + jitter(4)),
-                tilt: -rng.double(in: 8...20), isObstacle: true
+                id: 3, kind: .symbol("heart.fill", .bubblegum),
+                center: CGPoint(x: b.minX + 34 + jitter(), y: b.maxY - 30 + jitter(4)),
+                tilt: -rng.double(in: 8...18), isObstacle: true
             ),
         ]
-        if tray.width > 0 {
-            items.append(
-                DecorPlacement(
-                    id: 6, kind: .sparkles,
-                    center: CGPoint(x: tray.maxX - 66, y: tray.minY - 14),
-                    tilt: 0, isObstacle: false
-                )
-            )
-        }
-        return items
     }
 
     // MARK: Scatter

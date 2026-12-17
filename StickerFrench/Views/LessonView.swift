@@ -3,8 +3,8 @@ import SwiftUI
 /// The sticker sentence builder. Read the English, build it in French by dragging the
 /// right word stickers into the tray. Decoys bounce back with a "why" line.
 ///
-/// Layers, back to front: paper → header, tray and hint pill → decoration → word stickers
-/// → "Parfait !". Every layer shares the `.lesson` coordinate space.
+/// Layers, back to front: grid paper → header, tray and hint pill → decoration → word
+/// stickers → "Parfait !". Every layer shares the `.lesson` coordinate space.
 struct LessonView: View {
     @State private var model: LessonViewModel
     private let onClose: () -> Void
@@ -32,9 +32,15 @@ struct LessonView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
 
-                PromptHeader(instruction: model.lesson.instruction, prompt: model.lesson.prompt)
-                    .padding(.horizontal, 22)
-                    .padding(.top, 14)
+                PromptHeader(
+                    instruction: model.lesson.instruction,
+                    prompt: model.lesson.prompt,
+                    mood: mascotMood,
+                    bump: model.feedbackCount
+                )
+                .padding(.leading, 22)
+                .padding(.trailing, 16)
+                .padding(.top, 14)
 
                 TrayView(model: model)
                     .padding(.horizontal, 16)
@@ -75,6 +81,15 @@ struct LessonView: View {
         }
         .onChange(of: reduceMotion, initial: true) { _, isReduced in
             model.reduceMotion = isReduced
+        }
+    }
+
+    private var mascotMood: BlobMood {
+        switch model.feedback {
+        case .instructions: .calm
+        case .correct: .happy
+        case .wrong: .oops
+        case .solved: .love
         }
     }
 }

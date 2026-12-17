@@ -2,10 +2,6 @@ import SwiftUI
 
 @main
 struct StickerFrenchApp: App {
-    init() {
-        FontRegistry.registerBundledFonts()
-    }
-
     var body: some Scene {
         WindowGroup {
             LessonFlow()

@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Color {
-    /// `Color(hex: 0xFF8AB4)`
+    /// `Color(hex: 0x2340E0)`
     init(hex: UInt32, opacity: Double = 1) {
         self.init(
             .sRGB,
@@ -13,40 +13,29 @@ extension Color {
     }
 }
 
+/// Cream grid paper, one cobalt accent, candy-colored stickers.
 enum Palette {
-    // Paper & ink
-    static let paper = Color(hex: 0xF3EEE4)
-    static let paperDot = Color(hex: 0x1B1A17, opacity: 0.09)
-    static let paperGlow = Color(hex: 0xFFC9DE)
-    static let ink = Color(hex: 0x17161A)
+    // Paper
+    static let paper = Color(hex: 0xF2EEE6)
+    static let gridLine = Color(hex: 0xE3DDD2)
+    static let card = Color.white
 
-    // Sticker materials
-    static let pinkChipTop = Color(hex: 0xFFD8E7)
-    static let pinkChipBottom = Color(hex: 0xFFB2CD)
-    static let pinkInkTop = Color(hex: 0xFF8AB4)
-    static let pinkInkBottom = Color(hex: 0xE3155F)
-    static let pinkExtrude = Color(hex: 0x9E0F3E)
-    static let electricBlue = Color(hex: 0x1F2BFF)
-    static let navy = Color(hex: 0x0A0F6B)
-    static let noteTop = Color(hex: 0xFFE96B)
-    static let noteBottom = Color(hex: 0xFFD83B)
-    static let noteCurl = Color(hex: 0xE5BD1E)
-    static let lime = Color(hex: 0xC9F53B)
-    static let cream = Color(hex: 0xFBF4E1)
-    static let creamInk = Color(hex: 0x3A2C22)
-    static let ruledBlue = Color(hex: 0x7FA7E8, opacity: 0.38)
-    static let marginRed = Color(hex: 0xF0857F, opacity: 0.55)
-    static let starYellow = Color(hex: 0xFFD43B)
-    static let starOrange = Color(hex: 0xFFB01F)
-    static let heartPink = Color(hex: 0xFF5C93)
-    static let heartRed = Color(hex: 0xE8174F)
-    static let tapePink = Color(hex: 0xFFB8D4)
-    static let tapeBlue = Color(hex: 0xBFE7FF)
-    static let tapeMint = Color(hex: 0xC6F2D9)
+    // Ink
+    static let cobalt = Color(hex: 0x2340E0)
+    static let cobaltLight = Color(hex: 0x5A78FF)
+    static let ink = Color(hex: 0x1B2052)
+    static let inkSoft = Color(hex: 0x1B2052, opacity: 0.5)
+    static let line = Color(hex: 0xCFC8BB)
+    static let track = Color(hex: 0xE4DED4)
 
-    // Feedback (white text on `error` is 4.8:1; ink on `lime` is 14:1)
-    static let error = Color(hex: 0xD92D3A)
-    static let success = Color(hex: 0x1FA34A)
-    static let accentTop = Color(hex: 0x4D68FF)
-    static let accentBottom = Color(hex: 0x2236F2)
+    // Feedback (tinted backgrounds with dark text: all well above 4.5:1)
+    static let success = Color(hex: 0x1FA866)
+    static let successBackground = Color(hex: 0xDDF6E8)
+    static let successInk = Color(hex: 0x0D6136)
+    static let error = Color(hex: 0xE5484D)
+    static let errorBackground = Color(hex: 0xFFE3E0)
+    static let errorInk = Color(hex: 0xA61B1B)
+
+    // Shadows
+    static let shadow = Color(hex: 0x3A3020)
 }

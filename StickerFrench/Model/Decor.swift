@@ -1,25 +1,38 @@
 import Foundation
 
-/// Non-interactive scrapbook decoration. Never draggable, hidden from VoiceOver.
+/// Colors for decoration stickers (the view maps them to gradients).
+enum DecorTint: Hashable, Sendable {
+    case sunny
+    case bubblegum
+    case cobalt
+    case mint
+    case lavender
+}
+
+/// Faces for the blob characters: the mascot reacts with these, and one sits on the board.
+enum BlobMood: Hashable, Sendable {
+    /// Eyes closed, content.
+    case calm
+    /// A correct word.
+    case happy
+    /// A wrong word.
+    case oops
+    /// Sentence solved.
+    case love
+}
+
+/// Non-interactive decoration, in the same die-cut style as the words. Never draggable,
+/// hidden from VoiceOver.
 enum DecorKind: Hashable, Sendable {
-    case star
-    case heart
-    case smiley
-    case squiggle
-    case sparkles
-    case checker
-    /// A hand-drawn arrow pointing up at the tray, with a scribbled label.
-    case arrow(label: String)
+    /// An SF Symbol cut out with a white border.
+    case symbol(String, DecorTint)
+    /// A little blob character.
+    case blob(BlobMood, DecorTint)
 
     var size: CGSize {
         switch self {
-        case .star: CGSize(width: 54, height: 54)
-        case .heart: CGSize(width: 50, height: 46)
-        case .smiley: CGSize(width: 40, height: 40)
-        case .squiggle: CGSize(width: 74, height: 26)
-        case .sparkles: CGSize(width: 34, height: 30)
-        case .checker: CGSize(width: 96, height: 64)
-        case .arrow: CGSize(width: 118, height: 58)
+        case .symbol: CGSize(width: 56, height: 56)
+        case .blob: CGSize(width: 54, height: 50)
         }
     }
 }
