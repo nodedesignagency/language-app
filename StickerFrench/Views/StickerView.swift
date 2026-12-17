@@ -14,7 +14,7 @@ struct StickerView: View, Equatable {
     /// Peeled off the sheet while held: a corner folds back to show the backing.
     var peel: StickerPeel = .flat
 
-    static let fontSize: CGFloat = 29
+    static let fontSize = WordSticker.fontSize
 
     var body: some View {
         PuffyLabel(lines: [text], fontSize: Self.fontSize, ink: style.ink)
@@ -91,25 +91,7 @@ enum PuffyPaint {
 /// outlines that follow its shape, then painted back to front:
 /// faint edge → white rim → colored outline (with depth) → inflated face with inner shading.
 enum PuffyCut {
-    struct Metrics {
-        /// How much the letters themselves are fattened. Grows with size: big titles get the
-        /// full bubble look, small words keep their counters open and stay legible.
-        let inflate: CGFloat
-        let outline: CGFloat
-        let rim: CGFloat
-        let depth: CGFloat
-
-        init(size: CGFloat) {
-            inflate = max(0, size * 0.045 - 1)
-            outline = inflate + size * 0.15
-            rim = size * 0.07
-            depth = size * 0.07
-        }
-
-        var cut: CGFloat { outline + rim }
-        /// Room needed around the glyph so nothing is clipped.
-        var margin: CGFloat { cut + depth + 3 }
-    }
+    typealias Metrics = PuffyMetrics
 
     static func draw(
         in context: inout GraphicsContext,

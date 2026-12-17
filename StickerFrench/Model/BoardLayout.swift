@@ -5,7 +5,7 @@ enum BoardLayout {
 
     // MARK: Stickers
 
-    /// Turns a lesson into its 12-ish stickers: board order, styles, tilts and per-sticker seeds.
+    /// Turns a lesson into its 12-ish stickers: styles, slot tilts and per-sticker seeds.
     ///
     /// Every style appears equally often, and the target words always get different
     /// styles from each other, so the finished sentence in the tray reads like a collage.
@@ -48,23 +48,23 @@ enum BoardLayout {
                 text: entry.text,
                 role: entry.role,
                 style: styles[index] ?? .lavender,
-                homeTilt: rng.double(in: 4...13) * rng.sign(),
                 slotTilt: rng.double(in: -3...3),
                 variant: rng.next()
             )
         }
     }
 
-    /// Fall order and trajectories for the decoys when the sentence is solved.
-    static func fallParams(for stickers: [WordSticker], seed: UInt64) -> [WordSticker.ID: FallParams] {
+    /// Fall order and trajectories for the pieces left on the board when the sentence is
+    /// solved: the decoys and the decorations.
+    static func fallParams(for ids: [String], seed: UInt64) -> [String: FallParams] {
         var rng = SeededGenerator(seed: seed &+ 0xFA11)
-        var decoys = stickers.filter { !$0.isTarget }.map(\.id)
-        rng.shuffle(&decoys)
+        var order = ids
+        rng.shuffle(&order)
 
-        var params: [WordSticker.ID: FallParams] = [:]
-        for (order, id) in decoys.enumerated() {
+        var params: [String: FallParams] = [:]
+        for (index, id) in order.enumerated() {
             params[id] = FallParams(
-                delay: Double(order) * 0.075,
+                delay: Double(index) * 0.06,
                 vx: rng.double(in: 30...120) * rng.sign(),
                 vy: -rng.double(in: 160...320),
                 spin: rng.double(in: 90...280) * rng.sign()
@@ -73,72 +73,16 @@ enum BoardLayout {
         return params
     }
 
-    /// The entrance drop. Every piece appears above the screen and falls straight down onto
-    /// its spot, bottom ones first, so a falling sticker never passes over one that has already
-    /// landed. They come in loose waves like the reference: sometimes two together, then a beat.
-    ///
-    /// `spots` are each piece's id, its center on the board, and how tall it is on screen.
-    /// Pieces appear centered `top` points into the lesson space (negative: above it).
-    static func dropIns(
-        _ spots: [(id: String, center: CGPoint, height: CGFloat)],
-        appearingAt top: CGFloat,
-        seed: UInt64,
-        startDelay: Double = 0
-    ) -> [String: DropIn] {
-        var rng = SeededGenerator(seed: seed ^ 0xD20F_5EED)
-        let order = spots.sorted { a, b in
-            a.center.y == b.center.y ? a.id < b.id : a.center.y > b.center.y
-        }
-
-        var drops: [String: DropIn] = [:]
-        var t = startDelay
-        for (index, spot) in order.enumerated() {
-            if index > 0 {
-                t += rng.unit() < 0.35 ? 0.025 : rng.double(in: 0.05...0.08)
-            }
-            let start = Double(top - spot.height / 2)
-            drops[spot.id] = DropIn(
-                delay: t,
-                height: Double(spot.center.y) - start,
-                wobble: rng.double(in: 6...15) * rng.sign(),
-                spin: rng.double(in: 10...30) * rng.sign()
-            )
-        }
-        return drops
-    }
-
     // MARK: Decoration
 
-    /// Four die-cut decoration stickers near the board's edges: the lesson's own icon, a star,
-    /// a heart and a little blob character. Words are scattered around them.
-    static func decor(board: CGRect, seed: UInt64, icon: String) -> [DecorPlacement] {
-        var rng = SeededGenerator(seed: seed &+ 0xDEC0)
-        func jitter(_ amount: Double = 6) -> CGFloat {
-            CGFloat(rng.double(in: -amount...amount))
-        }
-
-        let b = board
-        return [
-            DecorPlacement(
-                id: 0, kind: .symbol(icon, .cobalt),
-                center: CGPoint(x: b.maxX - 38 + jitter(), y: b.minY + 32 + jitter(4)),
-                tilt: rng.double(in: 6...16), isObstacle: true
-            ),
-            DecorPlacement(
-                id: 1, kind: .symbol("star.fill", .sunny),
-                center: CGPoint(x: b.minX + 30 + jitter(4), y: b.minY + b.height * 0.36 + jitter(10)),
-                tilt: -rng.double(in: 6...18), isObstacle: true
-            ),
-            DecorPlacement(
-                id: 2, kind: .blob(.calm, .mint),
-                center: CGPoint(x: b.maxX - 32, y: b.minY + b.height * 0.66 + jitter(10)),
-                tilt: rng.double(in: -10...10), isObstacle: true
-            ),
-            DecorPlacement(
-                id: 3, kind: .symbol("heart.fill", .bubblegum),
-                center: CGPoint(x: b.minX + 34 + jitter(), y: b.maxY - 30 + jitter(4)),
-                tilt: -rng.double(in: 8...18), isObstacle: true
-            ),
+    /// Four die-cut decoration stickers that drop into the pile with the words: the lesson's
+    /// own icon, a star, a heart and a little blob character.
+    static func decor(icon: String) -> [DecorItem] {
+        [
+            DecorItem(id: "decor.icon", kind: .symbol(icon, .cobalt)),
+            DecorItem(id: "decor.star", kind: .symbol("star.fill", .sunny)),
+            DecorItem(id: "decor.blob", kind: .blob(.calm, .mint)),
+            DecorItem(id: "decor.heart", kind: .symbol("heart.fill", .bubblegum)),
         ]
     }
 
@@ -201,89 +145,127 @@ enum BoardLayout {
         return tallest
     }
 
-    // MARK: Scatter
+    // MARK: Drop
 
-    struct Item: Sendable {
-        let id: WordSticker.ID
-        /// On-screen size (already multiplied by the board scale).
-        let size: CGSize
-        /// Degrees.
-        let tilt: Double
-    }
-
-    /// How much to shrink every sticker so they fit the board without piling up.
-    /// 1 on roomy screens; never below 0.72 so words stay readable.
-    static func fitScale(stickerArea: CGFloat, boardArea: CGFloat, fill: CGFloat = 0.6) -> CGFloat {
-        guard stickerArea > 0, boardArea > 0 else { return 1 }
-        return min(1, max(0.72, (boardArea * fill / stickerArea).squareRoot()))
-    }
-
-    /// Scatters stickers inside `bounds` with seeded best-candidate sampling: each sticker
-    /// tries a few dozen random spots and keeps the one with the least overlap and the most
-    /// breathing room. Biggest stickers go first, smaller ones fill the gaps.
+    /// How much to shrink every piece so the settled pile stays in the lower part of the
+    /// board. 1 on roomy screens; never below 0.72 so words stay readable.
     ///
-    /// Overlap is measured on boxes shrunk by `overlapAllowance` (a fraction of each side), so
-    /// neighbours can tuck their corners under each other like a real sticker sheet while the
-    /// words stay readable. Returns sticker centers.
-    static func scatter(
-        _ items: [Item],
+    /// A loose pile of boxes covers about 1.6× their own area, so `fill` 0.42 leaves the pile
+    /// about two thirds of the board's height at most.
+    static func fitScale(pieceArea: CGFloat, boardArea: CGFloat, fill: CGFloat = 0.42) -> CGFloat {
+        guard pieceArea > 0, boardArea > 0 else { return 1 }
+        return min(1, max(0.72, (boardArea * fill / pieceArea).squareRoot()))
+    }
+
+    /// One piece to drop: its id and its collision size (the visible outline, on screen).
+    struct DropItem: Sendable {
+        let id: String
+        let size: CGSize
+    }
+
+    /// When and where a piece appears above the screen, and how it's already moving.
+    struct DropSpawn: Equatable, Sendable {
+        let id: String
+        /// Seconds after the drop starts.
+        let delay: Double
+        let center: CGPoint
+        /// Degrees.
+        let angle: Double
+        /// Points per second.
+        let velocity: CGPoint
+        /// Radians per second.
+        let spin: Double
+    }
+
+    /// The drop: pieces appear above the screen one after another, already falling, and rain
+    /// down into a pile at the bottom. Seeded, so a lesson always drops the same way.
+    ///
+    /// Bigger pieces tend to go first so the pile gets a flat base. Pieces arrive in loose
+    /// waves (sometimes two together, then a beat). Each one picks a lane away from the last
+    /// few, and never spawns where an earlier piece will still be by then; if every lane is
+    /// taken it waits a moment.
+    static func dropPlan(
+        _ items: [DropItem],
         in bounds: CGRect,
-        avoiding obstacles: [CGRect] = [],
+        top: CGFloat,
+        gravity: Double,
+        entrySpeed: Double,
         seed: UInt64,
-        candidates: Int = 48,
-        overlapAllowance: CGFloat = 0.08
-    ) -> [WordSticker.ID: CGPoint] {
-        var rng = SeededGenerator(seed: seed ^ 0x5CA7_7E12)
-        var occupied = obstacles
-        var centers: [WordSticker.ID: CGPoint] = [:]
+        startDelay: Double = 0
+    ) -> [DropSpawn] {
+        var rng = SeededGenerator(seed: seed ^ 0xD20F_5EED)
 
-        let order = items.indices.sorted { a, b in
-            let areaA = items[a].size.width * items[a].size.height
-            let areaB = items[b].size.width * items[b].size.height
-            return areaA == areaB ? a < b : areaA > areaB
-        }
+        let order = items
+            .map { item in (item, Double(item.size.width * item.size.height) * rng.double(in: 0.55...1.45)) }
+            .sorted { $0.1 > $1.1 }
+            .map(\.0)
 
-        for index in order {
-            let item = items[index]
-            let box = rotatedBounds(of: item.size, degrees: item.tilt)
-            let xRange = range(bounds.minX + box.width / 2, bounds.maxX - box.width / 2)
-            let yRange = range(bounds.minY + box.height / 2, bounds.maxY - box.height / 2)
-
-            var best = CGPoint(x: xRange.lowerBound + (xRange.upperBound - xRange.lowerBound) / 2,
-                               y: yRange.lowerBound + (yRange.upperBound - yRange.lowerBound) / 2)
-            var bestScore = Double.infinity
-
-            for _ in 0..<candidates {
-                let candidate = CGPoint(x: rng.double(in: xRange), y: rng.double(in: yRange))
-                let rect = CGRect(
-                    x: candidate.x - box.width / 2, y: candidate.y - box.height / 2,
-                    width: box.width, height: box.height
-                ).insetBy(dx: box.width * overlapAllowance, dy: box.height * overlapAllowance * 1.4)
-
-                var overlap = 0.0
-                var nearest = 160.0
-                for other in occupied {
-                    let intersection = rect.intersection(other)
-                    if !intersection.isNull {
-                        overlap += Double(intersection.width * intersection.height)
-                    }
-                    let distance = Double(hypot(other.midX - candidate.x, other.midY - candidate.y))
-                    nearest = min(nearest, distance)
-                }
-                let score = overlap - 16 * nearest
-                if score < bestScore {
-                    bestScore = score
-                    best = candidate
-                }
+        struct Flight {
+            let time: Double
+            let x: Double
+            let y0: Double
+            let half: CGSize
+            func y(at t: Double, entry: Double, gravity: Double) -> Double {
+                let dt = max(0, t - time)
+                return y0 + entry * dt + 0.5 * gravity * dt * dt
             }
-
-            centers[item.id] = best
-            occupied.append(
-                CGRect(x: best.x - box.width / 2, y: best.y - box.height / 2, width: box.width, height: box.height)
-                    .insetBy(dx: box.width * overlapAllowance, dy: box.height * overlapAllowance * 1.4)
-            )
         }
-        return centers
+
+        var flights: [Flight] = []
+        var spawns: [DropSpawn] = []
+        var t = startDelay
+
+        for (index, item) in order.enumerated() {
+            if index > 0 {
+                t += rng.unit() < 0.3 ? 0.03 : rng.double(in: 0.07...0.1)
+            }
+            let angle = rng.double(in: 2...11) * rng.sign()
+            let box = rotatedBounds(of: item.size, degrees: angle)
+            let half = CGSize(width: box.width / 2, height: box.height / 2)
+            let lo = Double(bounds.minX + half.width), hi = Double(bounds.maxX - half.width)
+            let y0 = Double(top - half.height)
+
+            var chosen: Double?
+            for _ in 0..<40 {
+                var best: Double?
+                var bestScore = -Double.infinity
+                for _ in 0..<24 {
+                    let x = hi > lo ? rng.double(in: lo...hi) : (lo + hi) / 2
+                    let blocked = flights.contains { other in
+                        let dy = abs(other.y(at: t, entry: entrySpeed, gravity: gravity) - y0)
+                        let dx = abs(other.x - x)
+                        return dx < Double(half.width + other.half.width) + 6
+                            && dy < Double(half.height + other.half.height) + 6
+                    }
+                    if blocked { continue }
+                    // Away from the last few lanes, so the pile fills evenly.
+                    let recent = flights.suffix(3)
+                    let spread = recent.map { abs($0.x - x) }.min() ?? 200
+                    let score = min(spread, 200) + rng.double(in: 0...30)
+                    if score > bestScore {
+                        bestScore = score
+                        best = x
+                    }
+                }
+                if let best {
+                    chosen = best
+                    break
+                }
+                t += 0.02
+            }
+            let x = chosen ?? (lo + hi) / 2
+
+            flights.append(Flight(time: t, x: x, y0: y0, half: half))
+            spawns.append(DropSpawn(
+                id: item.id,
+                delay: t,
+                center: CGPoint(x: x, y: y0),
+                angle: angle,
+                velocity: CGPoint(x: rng.double(in: -14...14), y: entrySpeed),
+                spin: rng.double(in: 0.15...0.7) * rng.sign()
+            ))
+        }
+        return spawns
     }
 
     /// Axis-aligned bounds of a `size` box rotated by `degrees`.
@@ -294,10 +276,5 @@ enum BoardLayout {
             width: Double(size.width) * c + Double(size.height) * s,
             height: Double(size.width) * s + Double(size.height) * c
         )
-    }
-
-    private static func range(_ low: CGFloat, _ high: CGFloat) -> ClosedRange<Double> {
-        // If a sticker is wider than the board, pin it to the middle instead of crashing.
-        high >= low ? Double(low)...Double(high) : Double((low + high) / 2)...Double((low + high) / 2)
     }
 }
