@@ -63,6 +63,7 @@ StickerFrench/
   Views/
     LessonView.swift               The screen
     StickerView.swift              Puffy sticker recipe: words, symbols, blob characters
+    Baked.swift                    Draws a sticker once into a cached bitmap, so it moves smoothly
     StickerLayer.swift             Positions, gestures, shake, wiggle, the drop-in and the gravity fall
     TrayView.swift                 Tray card, dashed slots, flow layout
     TopBar.swift                   Close, progress, counter, prompt header, hint line, buttons
@@ -117,9 +118,11 @@ every style appears equally often. Every sticker is a single line.
   goes back.
 - **1:1 drag.** The finger's offset sits in a scoped `transaction` that strips animation while
   dragging, so a tray hover spring can never add lag to it.
-- **Performance.** `StickerView` is `Equatable` and value-only, so stickers that aren't moving
-  skip body updates during a drag. The only blurs are a few shadows; the win text's die-cut
-  outline is flattened with `drawingGroup()`.
+- **Performance.** Each puffy sticker is a few hundred stamped glyph draws, so it's drawn once
+  into a bitmap (`Baked`, cached per sticker) and the bitmap is what moves. Without that, the
+  drop ran at a handful of frames a second. Shadows stay live on top of the bitmap, so the lift
+  still animates them. `StickerView` is `Equatable` and value-only, so stickers that aren't
+  moving skip body updates during a drag.
 - **Reduce Motion.** No drop, fall, shake, wiggle or velocity tilt. Moves become quick,
   critically damped snaps and the win state fades in.
 - **Accessibility.** Each word is a button whose activation drops it on the tray. VoiceOver

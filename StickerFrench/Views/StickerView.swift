@@ -192,8 +192,22 @@ enum Contour {
 
 // MARK: - Puffy text
 
-/// Text as a puffy sticker. Hidden copies of the text give it its size; one `Canvas` draws it.
+/// Text as a puffy sticker, drawn once into a bitmap (see `Baked`) so it moves smoothly.
 struct PuffyLabel: View {
+    let lines: [String]
+    let fontSize: CGFloat
+    let ink: StickerInk
+
+    var body: some View {
+        Baked(
+            key: "puffy|\(lines.joined(separator: "\n"))|\(fontSize)|\(String(describing: ink))",
+            content: PuffyArt(lines: lines, fontSize: fontSize, ink: ink)
+        )
+    }
+}
+
+/// The live puffy text. Hidden copies of the text give it its size; one `Canvas` draws it.
+private struct PuffyArt: View {
     let lines: [String]
     let fontSize: CGFloat
     let ink: StickerInk
@@ -269,11 +283,23 @@ private struct PuffyTextCanvas: View, Equatable {
 
 // MARK: - Decoration stickers
 
-/// An SF Symbol as a puffy sticker.
+/// An SF Symbol as a puffy sticker, drawn once into a bitmap (see `Baked`) so it moves smoothly.
 struct SymbolSticker: View {
     let symbol: String
     let tint: DecorTint
     var size: CGFloat = 30
+
+    var body: some View {
+        Baked(key: "symbol|\(symbol)|\(tint)|\(size)", content: SymbolArt(symbol: symbol, tint: tint, size: size))
+            .stickerShadow()
+    }
+}
+
+/// The live symbol sticker: the symbol stamped into a puffy cut in one `Canvas`.
+private struct SymbolArt: View {
+    let symbol: String
+    let tint: DecorTint
+    let size: CGFloat
 
     var body: some View {
         let side = size + PuffyCut.Metrics(size: size).margin * 2
@@ -313,7 +339,6 @@ struct SymbolSticker: View {
         // Symbols resolve at the environment's font size: match it so they stay crisp.
         .font(.system(size: size, weight: .black, design: .rounded))
         .frame(width: side, height: side)
-        .stickerShadow()
     }
 }
 
