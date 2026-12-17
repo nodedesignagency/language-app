@@ -42,7 +42,18 @@ echo "▸ Simulator: $NAME"
 xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
 open -a Simulator --args -CurrentDeviceUDID "$UDID"
 
-# 3. Build.
+# 3. The page's patterns are Metal shaders (PagePatterns.metal). Xcode 26 doesn't install its
+#    Metal Toolchain by default, so fetch it the first time (once per Mac, a few minutes).
+if ! xcrun -sdk iphonesimulator metal -v >/dev/null 2>&1; then
+  echo "▸ Installing Xcode's Metal Toolchain (once per Mac, a few minutes)…"
+  if ! xcodebuild -downloadComponent MetalToolchain; then
+    echo "✗ Couldn't install the Metal Toolchain. Install it from Xcode → Settings → Components →" >&2
+    echo "  Metal Toolchain → Get, then run this again." >&2
+    exit 1
+  fi
+fi
+
+# 4. Build.
 echo "▸ Building…"
 xcodebuild \
   -project "$PROJECT" \
@@ -53,12 +64,12 @@ xcodebuild \
   -quiet \
   build
 
-# 4. Install and launch (relaunches if it was already running).
+# 5. Install and launch (relaunches if it was already running).
 xcrun simctl bootstatus "$UDID" -b >/dev/null
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl launch "$UDID" "$BUNDLE_ID" >/dev/null
 
-# 5. Bring the Simulator window to the front (reopens it if it was closed).
+# 6. Bring the Simulator window to the front (reopens it if it was closed).
 open -a Simulator
 echo "✓ Running on $NAME"

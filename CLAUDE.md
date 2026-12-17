@@ -25,7 +25,8 @@
 - **Shaders:** write them in a plain subset (float math, single `.x` or `.r` members, no
   swizzles, no half literals), so they also compile as C++ for preview renders on Linux. Pass
   colors opaque with a separate strength. Never put the stickers inside the backdrop's
-  `TimelineView`.
+  `TimelineView`. Building them needs Xcode's Metal Toolchain, which Xcode 26 doesn't install
+  by default: `run.sh` fetches it when it's missing.
 - **No "AI look".** Avoid generic gray blurs, random decorative patterns and heavy embossing.
   Shadows are layered and warm (contact + short + ambient). Surfaces have small real details:
   an inner highlight and a border that deepens toward the bottom.

@@ -12,7 +12,9 @@ SwiftUI, iOS 17+, no third-party dependencies.
 ## Run it
 
 From Terminal, with Xcode 16 or later installed, this builds the app and opens it in the
-iOS Simulator:
+iOS Simulator. The page's patterns are Metal shaders, so Xcode needs its Metal Toolchain;
+Xcode 26 doesn't install it by default, and `run.sh` fetches it the first time (once per Mac,
+a few minutes; or Xcode → Settings → Components → Metal Toolchain → Get):
 
 ```bash
 git clone https://github.com/nodedesignagency/language-app.git ~/language-app && cd ~/language-app && ./scripts/run.sh
