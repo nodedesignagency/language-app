@@ -16,8 +16,6 @@ enum Motion {
     static let tray = Animation.spring(response: 0.26, dampingFraction: 0.62)
     /// Hint pill changing message or turning into buttons.
     static let pill = Animation.spring(response: 0.32, dampingFraction: 0.74)
-    /// Progress bar stepping up.
-    static let progress = Animation.spring(response: 0.4, dampingFraction: 0.6)
     /// "Parfait !" slapping onto the screen.
     static let slap = Animation.spring(response: 0.42, dampingFraction: 0.5)
     /// Stickers popping onto the sheet when the board appears without the drop (Reduce Motion).

@@ -41,7 +41,7 @@ current one.
 | Press | The sticker lifts: scales to 1.1, straightens to 0°, the shadow deepens, light haptic |
 | Drag | Follows the finger 1:1 and swings a few degrees with horizontal velocity |
 | Over the tray | The tray glows blue and lifts; placed stickers ride along |
-| Correct drop | The next word in the sentence springs into the next blank with a little overshoot, the progress bar steps up, success haptic |
+| Correct drop | The next word in the sentence springs into the next blank with a little overshoot, success haptic |
 | Wrong drop | Shakes, the tray flashes red, the sticker springs back to its spot, error haptic. A decoy shows its "why" line; a right word too early says what comes first |
 | Drop elsewhere | Springs home, no penalty |
 | Tap | Same as dropping on the tray (also the VoiceOver path) |
@@ -66,7 +66,7 @@ StickerFrench/
     Baked.swift                    Draws a sticker once into a cached bitmap, so it moves smoothly
     StickerLayer.swift             Positions, gestures, shake, wiggle, the drop-in and the gravity fall
     TrayView.swift                 Tray box, dotted spots, flow layout
-    TopBar.swift                   Close, progress, counter, prompt header, hint line, buttons
+    TopBar.swift                   Close + instruction bar, prompt header, hint line, buttons
     DecorLayer.swift               Decoration stickers (they drop in too), paper background
     ParfaitSticker.swift           The win collage
     Shapes.swift                   Sparkle, blob, heart
@@ -141,6 +141,8 @@ every style appears equally often. Every sticker is a single line.
   ambient). Big text inflates more than small text, so short words stay readable.
 - **Surfaces:** cards share one `SoftCard`, with a warm-white-to-tint fill, a white inner
   highlight on top, a hairline border that deepens toward the bottom, and layered shadows.
+- **Top bar:** only the close button, with "Make it in French" centered beside it. No progress
+  bar or counter: the tray already shows how far the sentence has got.
 - **Tray:** an empty off-white cardstock box seen from above, with a rounded rim and ~15 pt
   walls (`TrayBox` in the asset catalog, generated in Magnific at 370 × 115 pt, @2x and @3x).
   It's nine-sliced, so the corners never stretch on other widths or sentence heights. Hover,
