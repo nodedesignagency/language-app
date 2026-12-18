@@ -227,7 +227,8 @@ struct ParfaitStamp: View {
             var middle = context
             middle.translateBy(x: center.x, y: center.y)
             middle.rotate(by: .degrees(-8))
-            middle.draw(Text("Parfait\u{00A0}!").font(.roundedFixed(15, weight: .black)).foregroundStyle(ink), at: .zero)
+            // Sized to sit inside the inner ring with a little room, not run over it.
+            middle.draw(Text("Parfait\u{00A0}!").font(.roundedFixed(12, weight: .black)).foregroundStyle(ink), at: .zero)
 
             // Worn ink: specks where the stamp didn't print.
             var wear = context
