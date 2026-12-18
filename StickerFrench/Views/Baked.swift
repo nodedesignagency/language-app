@@ -21,16 +21,22 @@ struct Baked<Content: View>: View {
     @State private var baked: (key: String, image: CGImage)?
 
     var body: some View {
-        let cacheKey = BakeCache.key(key, size: size, scale: displayScale)
-        let image = baked?.key == cacheKey ? baked?.image : BakeCache.image(for: cacheKey)
+        // The key, the bitmap and its frame all come from this one measured size. Until the
+        // live drawing has been measured there is no bitmap to show: a 0×0 frame never measures
+        // again, and its bitmap would hang off the frame's middle at whatever size it was baked.
+        let measured = size
+        let scale = displayScale
+        let isMeasured = measured.width >= 1 && measured.height >= 1
+        let cacheKey = BakeCache.key(key, size: measured, scale: scale)
+        let image = isMeasured ? (baked?.key == cacheKey ? baked?.image : BakeCache.image(for: cacheKey)) : nil
 
         Group {
             if let image {
                 // Same size as the live drawing, which is no longer drawn at all.
                 Color.clear
-                    .frame(width: size.width, height: size.height)
+                    .frame(width: measured.width, height: measured.height)
                     .overlay(alignment: .topLeading) {
-                        Image(decorative: image, scale: displayScale)
+                        Image(decorative: image, scale: scale)
                     }
             } else {
                 content
@@ -42,8 +48,13 @@ struct Baked<Content: View>: View {
             size = newSize
         }
         .task(id: cacheKey) { @MainActor in
-            guard size.width >= 1, size.height >= 1 else { return }
-            if let image = BakeCache.render(content, size: size, scale: displayScale, key: cacheKey) {
+            // Bake at the size this key was made from, never `size` as it is by the time the task
+            // runs: the first task (keyed 0×0) used to run after the measurement and file a full
+            // bitmap under the 0×0 key. The next view of the same art then showed that bitmap in a
+            // 0×0 frame, corner-first from its middle: the café stickers beside the feedback line,
+            // and any art shown again later, sat off their spot and at the wrong size.
+            guard isMeasured, !Task.isCancelled else { return }
+            if let image = BakeCache.render(content, size: measured, scale: scale, key: cacheKey) {
                 baked = (cacheKey, image)
             }
         }
@@ -65,7 +76,10 @@ enum BakeCache {
         images[key]
     }
 
+    /// `key` must come from `size` (see `key(_:size:scale:)`), so a bitmap is only ever found under
+    /// the size it was drawn at.
     static func render(_ content: some View, size: CGSize, scale: CGFloat, key: String) -> CGImage? {
+        guard size.width >= 1, size.height >= 1 else { return nil }
         if let cached = images[key] { return cached }
         let renderer = ImageRenderer(content: content.frame(width: size.width, height: size.height))
         renderer.scale = scale

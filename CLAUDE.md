@@ -59,7 +59,10 @@
   moves by a visual offset, so the model holds the tray and board frames meanwhile
   (`holdsGeometry`). Replay turns the page back first, then the sentence breaks out of the tray.
 - **Smoothness:** stickers are drawn once into bitmaps (`Baked`). Never draw puffy stickers live
-  in anything that moves every frame: that ran at 4–10 fps.
+  in anything that moves every frame: that ran at 4–10 fps. A bitmap is cached under the size it
+  was drawn at, and only looked up once the view has been measured: a full-size bitmap filed
+  under the unmeasured 0×0 key made later copies of the same art (the café sticker by the
+  feedback line) hang corner-first off the middle of their spot, at the wrong size.
 - **Change only what's asked.** When the owner asks for an animation, animate the existing
   layout and stickers. Don't redesign the board, the sticker look or the layout along the way.
 
