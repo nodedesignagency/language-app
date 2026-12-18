@@ -17,6 +17,9 @@ struct Lesson: Identifiable, Hashable, Sendable {
     let prompt: String
     /// The correct stickers, in sentence order. One tray slot is created per entry.
     let targets: [String]
+    /// What each target means in English, in the same order, e.g. "would like" for
+    /// "voudrais". The success receipt lists them like the lines of a bill. May be empty.
+    let meanings: [String]
     /// Plausible wrong stickers, each with its explanation.
     let decoys: [Decoy]
     /// The finished sentence, with its punctuation, shown on the win sticker.
@@ -32,16 +35,19 @@ struct Lesson: Identifiable, Hashable, Sendable {
         instruction: String = "Make it in French",
         prompt: String,
         targets: [String],
+        meanings: [String] = [],
         decoys: [Decoy],
         solution: String? = nil,
         seed: UInt64,
         decor: [CafeArt] = [.croissant, .cafeCreme, .macaron, .sugarCube]
     ) {
         precondition(!targets.isEmpty, "A lesson needs at least one target word.")
+        precondition(meanings.isEmpty || meanings.count == targets.count, "One meaning per target word.")
         self.id = id
         self.instruction = instruction
         self.prompt = prompt
         self.targets = targets
+        self.meanings = meanings
         self.decoys = decoys
         self.solution = solution ?? targets.joined(separator: " ") + "."
         self.seed = seed
@@ -56,6 +62,7 @@ extension Lesson {
         id: "coffee",
         prompt: "I'd like a coffee, please.",
         targets: ["Je", "voudrais", "un café", "s'il vous plaît"],
+        meanings: ["I", "would like", "a coffee", "please"],
         decoys: [
             Decoy(text: "Tu", reason: "Tu means you. Here it's you speaking: je."),
             Decoy(text: "veux", reason: "Veux is a blunt I want. Voudrais is the polite I'd like."),
@@ -75,6 +82,7 @@ extension Lesson {
         id: "friend",
         prompt: "My friend is very nice.",
         targets: ["Mon ami", "est", "très", "sympa"],
+        meanings: ["my friend", "is", "very", "nice"],
         decoys: [
             Decoy(text: "sont", reason: "Sont is are, for more than one. One friend est."),
             Decoy(text: "trop", reason: "Trop means too much, not very."),

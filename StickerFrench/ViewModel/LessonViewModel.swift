@@ -122,6 +122,8 @@ final class LessonViewModel {
     private(set) var feedback: Feedback = .instructions
     /// Bumps on every feedback change, to swap the feedback line in.
     private(set) var feedbackCount = 0
+    /// Wrong drops this round (a decoy, or a right word too early). Shown on the receipt.
+    private(set) var mistakes = 0
     private(set) var trayMood: TrayMood = .idle
 
     // MARK: - Interaction
@@ -557,6 +559,7 @@ final class LessonViewModel {
 
     private func restart() {
         releaseGeometry()
+        mistakes = 0
         rejectTasks.values.forEach { $0.cancel() }
         rejectTasks = [:]
         tiltRelaxTask?.cancel()
@@ -759,6 +762,7 @@ final class LessonViewModel {
         trayMood = .error
         if !reduceMotion { shakeCounts[id, default: 0] += 1 }
         errorEvents += 1
+        mistakes += 1
         setFeedback(.wrong(reason: reason))
         announce("Not quite. \(reason)")
 

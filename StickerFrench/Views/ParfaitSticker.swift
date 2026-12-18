@@ -1,8 +1,10 @@
 import SwiftUI
 
 /// The success state, a page of its own: a café receipt for the sentence you just "ordered",
-/// taped to the page like the prompt's slip, with a round ink stamp, "Parfait !", thumped onto it
-/// and two of the lesson's café stickers stuck on its top corners, clear of the words.
+/// taped to the page like the prompt's slip. The sentence and its English on top; then each word
+/// with its meaning, dot-leadered like the lines of a bill; then how it went ("Sans faute", or
+/// how many mistakes) beside a round ink stamp, "Parfait !", thumped on. Two of the lesson's café
+/// stickers are stuck on its top corners, clear of the words.
 ///
 /// The page turns to it: the receipt waits one screen below and rises into the middle of the
 /// page as the exercise slides up and away (`PageAway`), on the same spring, so the two move as
@@ -25,14 +27,15 @@ struct ParfaitOverlay: View {
             ParfaitCollage(
                 solution: model.lesson.solution,
                 prompt: model.lesson.prompt,
-                words: model.lesson.targets.count,
+                lines: zip(model.lesson.targets, model.lesson.meanings).map { (word: $0, meaning: $1) },
+                mistakes: model.mistakes,
                 cafe: model.lesson.decor,
                 shown: shown,
                 reduceMotion: reduceMotion
             )
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Parfait ! \(model.lesson.solution)"))
+            .accessibilityLabel(Text("Parfait ! \(model.lesson.solution) \(model.lesson.prompt) \(ParfaitCollage.tally(model.mistakes).english)."))
             .accessibilityAddTraits(.isHeader)
             .accessibilityHidden(!shown)
             .scaleEffect(max(0.62, fit))
@@ -46,8 +49,10 @@ struct ParfaitOverlay: View {
 struct ParfaitCollage: View {
     let solution: String
     let prompt: String
-    /// How many stickers the sentence took.
-    let words: Int
+    /// Each word of the sentence and what it means, in order: the receipt's lines.
+    let lines: [(word: String, meaning: String)]
+    /// Wrong drops on the way there.
+    let mistakes: Int
     /// The lesson's café stickers; the first two go on the receipt's corners.
     let cafe: [CafeArt]
     let shown: Bool
@@ -57,7 +62,7 @@ struct ParfaitCollage: View {
     private static let stampSize: CGFloat = 92
     private static let width: CGFloat = 300
     /// Room for the receipt, its tape and the café stickers sticking out over its corners.
-    static let frameSize = CGSize(width: Self.width + 48, height: 360)
+    static let frameSize = CGSize(width: Self.width + 48, height: 420)
     /// The stamp thumps on once the page has turned and the receipt has (nearly) arrived; the
     /// café stickers pop on after it. The model's heavy haptic lands with the stamp.
     static let stampDelay = 0.48
@@ -70,13 +75,7 @@ struct ParfaitCollage: View {
     }
 
     private var receipt: some View {
-        VStack(spacing: 10) {
-            Text("Le Café des Mots")
-                .font(.rounded(.caption, weight: .semibold))
-                .foregroundStyle(Palette.inkSoft)
-
-            DottedLine(color: Palette.inkFaint, weight: 2)
-
+        VStack(spacing: 12) {
             VStack(spacing: 4) {
                 Text(solution)
                     .font(.rounded(.title2, weight: .bold))
@@ -88,14 +87,26 @@ struct ParfaitCollage: View {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
 
+            if !lines.isEmpty {
+                DottedLine(color: Palette.inkFaint, weight: 2)
+
+                // What you ordered, word by word: the French, a dotted leader, the English.
+                VStack(spacing: 6) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        ReceiptLine(word: line.word, meaning: line.meaning)
+                    }
+                }
+            }
+
             DottedLine(color: Palette.inkFaint, weight: 2)
 
             HStack(alignment: .center, spacing: 8) {
+                let tally = Self.tally(mistakes)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(words == 1 ? "1 mot" : "\(words) mots")
-                        .font(.rounded(.footnote, weight: .bold))
+                    Text(tally.french)
+                        .font(.rounded(.subheadline, weight: .bold))
                         .foregroundStyle(Palette.ink)
-                    Text("Merci, à bientôt\u{00A0}!")
+                    Text(tally.english)
                         .font(.rounded(.caption, weight: .medium))
                         .foregroundStyle(Palette.inkSoft)
                 }
@@ -133,6 +144,15 @@ struct ParfaitCollage: View {
         }
     }
 
+    /// How it went, in French with the English under it, like the sentence above.
+    static func tally(_ mistakes: Int) -> (french: String, english: String) {
+        switch mistakes {
+        case 0: ("Sans faute", "No mistakes")
+        case 1: ("1 faute", "1 mistake")
+        default: ("\(mistakes) fautes", "\(mistakes) mistakes")
+        }
+    }
+
     /// A café sticker for a corner of the receipt, popping on after the stamp.
     private func corner(_ art: CafeArt, width: CGFloat, angle: Double, delay: Double) -> some View {
         let size = art.size(width: width)
@@ -148,6 +168,32 @@ struct ParfaitCollage: View {
 }
 
 // MARK: - Receipt
+
+/// One line of the bill: the French word, a dotted leader, and what it means in English, like
+/// an item and its price.
+private struct ReceiptLine: View {
+    let word: String
+    let meaning: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(word)
+                .font(.rounded(.subheadline, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+                .layoutPriority(1)
+            // The dots sit just above the baseline, like a receipt's leader.
+            DottedLine(color: Palette.inkFaint, weight: 1.6)
+                .frame(minWidth: 12)
+                .alignmentGuide(.firstTextBaseline) { dimensions in dimensions[.bottom] + 2 }
+            Text(meaning)
+                .font(.rounded(.subheadline, weight: .medium))
+                .foregroundStyle(Palette.inkSoft)
+                .layoutPriority(1)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+}
 
 /// A café receipt's paper: pinked edges top and bottom, warm white turning a touch creamier
 /// toward the bottom, a hairline that deepens toward the bottom, and the usual layered shadow.

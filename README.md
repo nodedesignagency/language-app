@@ -91,6 +91,7 @@ static let bakery = Lesson(
     id: "bakery",
     prompt: "Where is the bakery?",
     targets: ["Où", "est", "la boulangerie"],
+    meanings: ["where", "is", "the bakery"],
     decoys: [
         Lesson.Decoy(text: "le", reason: "Boulangerie is feminine: la boulangerie."),
         Lesson.Decoy(text: "sont", reason: "Sont is are, for more than one."),
@@ -223,8 +224,10 @@ every style appears equally often. Every sticker is a single line.
 - **Win:** a page of its own, like the lesson-complete screens on Mobbin (Duolingo, Mimo,
   Brilliant, Speak). The page turns to it on `Motion.pageTurn`: the exercise slides up and away
   and the receipt rises from one screen below, the backdrop staying put. A café receipt for the
-  sentence you just "ordered", taped to the page like the prompt's slip: pinked paper edges, "Le Café des Mots" at the top, the French and its English
-  between dotted rules, then how many words it took and "Merci, à bientôt !". A round riso-pink
+  sentence you just "ordered", taped to the page like the prompt's slip: pinked paper edges, the French and its English
+  on top; then each word with its meaning, dot-leadered like the lines of a bill ("voudrais ····
+  would like", from `Lesson.meanings`); then how it went, "Sans faute" or how many mistakes,
+  with the English under it. A round riso-pink
   rubber stamp, "Parfait !" with "très bien" running round it and the ink worn through in
   places, thumps onto it as it arrives; two of the lesson's café stickers pop onto its
   top corners, clear of the words.
