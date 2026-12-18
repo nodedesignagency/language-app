@@ -7,6 +7,10 @@ import SwiftUI
 /// Layers, back to front: the page (`PageBackdrop`) → header, tray and feedback line → the
 /// board (decorations and word stickers) → "Parfait !" → Replay and Continue. Every layer
 /// shares the `.lesson` coordinate space.
+///
+/// Solved, the page turns to the success state: the whole exercise (top bar, prompt, tray with
+/// its sentence, feedback) slides up off the screen while the café receipt rises from below
+/// into its place, as one strip on one spring (`PageAway`, `PageIn`). The backdrop stays.
 struct LessonView: View {
     @State private var model: LessonViewModel
     /// The session's name, centered in the top bar.
@@ -18,6 +22,8 @@ struct LessonView: View {
     /// The page's look (see `PageStyle`). Debug builds switch it with a double tap on an empty
     /// part of the page; it's remembered between runs.
     @AppStorage("pageStyle") private var pageStyle: PageStyle = .rings
+    /// The screen's full height, safe areas included: how far the page travels when it turns.
+    @State private var pageHeight: CGFloat = 0
 
     init(
         lesson: Lesson,
@@ -78,17 +84,30 @@ struct LessonView: View {
                     .ignoresSafeArea(edges: .bottom)
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            // Solved: the exercise slides up and away; the receipt takes its place.
+            .modifier(PageAway(isAway: model.showParfait, distance: pageHeight, reduceMotion: reduceMotion))
+            .allowsHitTesting(!model.showParfait)
+            .accessibilityHidden(model.showParfait)
 
-            StickerLayer(model: model)
-            ParfaitOverlay(model: model)
+            StickerLayer(model: model, pageHeight: pageHeight)
+            ParfaitOverlay(model: model, pageHeight: pageHeight)
+                // Centred in the page above Replay and Continue.
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 76)
 
-            SolvedButtons(isShown: model.feedback == .solved, onReplay: { model.replay() }, onContinue: onContinue)
+            SolvedButtons(isShown: model.showParfait, onReplay: { model.replay() }, onContinue: onContinue)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
         .coordinateSpace(.lesson)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
+        } action: { height in
+            pageHeight = height
+        }
         .environment(\.pageStyle, pageStyle)
         // The pile reaches the bottom edge: a swipe up from a low sticker picks it up instead of
         // going home.
@@ -103,6 +122,25 @@ struct LessonView: View {
         }
         .onChange(of: reduceMotion, initial: true) { _, isReduced in
             model.reduceMotion = isReduced
+        }
+    }
+}
+
+/// The exercise page leaving for the success state: it slides up off the screen on the page's
+/// spring, and back down on Replay. The tray's placed words wear it too (`StickerLayer`), so the
+/// sentence leaves in its tray. Reduce Motion: it fades instead of travelling.
+struct PageAway: ViewModifier {
+    let isAway: Bool
+    /// The screen's height: the page leaves completely.
+    let distance: CGFloat
+    let reduceMotion: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content.animation(Motion.snap) { $0.opacity(isAway ? 0 : 1) }
+        } else {
+            content.animation(Motion.pageTurn) { $0.offset(y: isAway ? -distance : 0) }
         }
     }
 }

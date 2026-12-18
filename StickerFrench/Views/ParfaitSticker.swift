@@ -1,38 +1,44 @@
 import SwiftUI
 
-/// The win state: a café receipt for the sentence you just "ordered", taped to the (now empty)
-/// board like the prompt's slip, with a round ink stamp, "Parfait !", thumped onto it and two of
-/// the lesson's café stickers stuck on its top corners, clear of the words.
+/// The success state, a page of its own: a café receipt for the sentence you just "ordered",
+/// taped to the page like the prompt's slip, with a round ink stamp, "Parfait !", thumped onto it
+/// and two of the lesson's café stickers stuck on its top corners, clear of the words.
+///
+/// The page turns to it: the receipt waits one screen below and rises into the middle of the
+/// page as the exercise slides up and away (`PageAway`), on the same spring, so the two move as
+/// one strip. Lesson-complete screens on Mobbin (Duolingo, Mimo, Brilliant, Speak) are a page
+/// of their own too: the hero centred, Continue at the bottom.
 ///
 /// In the app's paper-and-print world rather than a glossy card: pinked paper edges, dotted
-/// rules like the tray's blanks, riso-pink ink. After Mobbin's lesson-complete screens (a
-/// stamp-like seal) and its receipts (torn edges), our way.
+/// rules like the tray's blanks, riso-pink ink.
 struct ParfaitOverlay: View {
     let model: LessonViewModel
+    /// The screen's height: how far below the page the receipt waits.
+    let pageHeight: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        // The board runs to the bottom of the screen; keep clear of Replay and Continue there.
-        let full = model.boardFrame
-        let board = CGRect(x: full.minX, y: full.minY, width: full.width, height: max(0, full.height - 120))
         let shown = model.showParfait
 
-        ParfaitCollage(
-            solution: model.lesson.solution,
-            prompt: model.lesson.prompt,
-            words: model.lesson.targets.count,
-            cafe: model.lesson.decor,
-            shown: shown,
-            reduceMotion: reduceMotion
-        )
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Parfait ! \(model.lesson.solution)"))
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityHidden(!shown)
-        .scaleEffect(min(1, max(0.62, board.height / 320)))
-        .position(x: board.midX, y: board.midY)
-        .opacity(board.width > 0 ? 1 : 0)
+        GeometryReader { proxy in
+            let fit = min(1, proxy.size.height / ParfaitCollage.frameSize.height, proxy.size.width / ParfaitCollage.frameSize.width)
+            ParfaitCollage(
+                solution: model.lesson.solution,
+                prompt: model.lesson.prompt,
+                words: model.lesson.targets.count,
+                cafe: model.lesson.decor,
+                shown: shown,
+                reduceMotion: reduceMotion
+            )
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Parfait ! \(model.lesson.solution)"))
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHidden(!shown)
+            .scaleEffect(max(0.62, fit))
+            .modifier(PageIn(shown: shown, distance: pageHeight, reduceMotion: reduceMotion))
+            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+        }
         .allowsHitTesting(false)
     }
 }
@@ -47,14 +53,20 @@ struct ParfaitCollage: View {
     let shown: Bool
     let reduceMotion: Bool
 
-    /// The stamp's size, and the receipt's width.
-    private static let stampSize: CGFloat = 86
-    private static let width: CGFloat = 268
+    /// The stamp's size, and the receipt's width: a touch bigger now it has the page to itself.
+    private static let stampSize: CGFloat = 92
+    private static let width: CGFloat = 300
+    /// Room for the receipt, its tape and the café stickers sticking out over its corners.
+    static let frameSize = CGSize(width: Self.width + 48, height: 360)
+    /// The stamp thumps on once the page has turned and the receipt has (nearly) arrived; the
+    /// café stickers pop on after it. The model's heavy haptic lands with the stamp.
+    static let stampDelay = 0.48
+    /// Leaving (Replay), the stamp and stickers stay on the receipt until it's off the page.
+    static let resetDelay = 0.5
 
     var body: some View {
         receipt
-            .modifier(SlapIn(shown: shown, fromScale: 0.88, fromAngle: 5, toAngle: -2, delay: 0, reduceMotion: reduceMotion))
-            .frame(width: 330, height: 320)
+            .frame(width: Self.frameSize.width, height: Self.frameSize.height)
     }
 
     private var receipt: some View {
@@ -67,7 +79,7 @@ struct ParfaitCollage: View {
 
             VStack(spacing: 4) {
                 Text(solution)
-                    .font(.rounded(.title3, weight: .bold))
+                    .font(.rounded(.title2, weight: .bold))
                     .foregroundStyle(Palette.ink)
                 Text(prompt)
                     .font(.rounded(.footnote, weight: .medium))
@@ -91,7 +103,7 @@ struct ParfaitCollage: View {
                 // Room for the stamp, which thumps on a beat after the receipt lands.
                 ParfaitStamp()
                     .frame(width: Self.stampSize, height: Self.stampSize)
-                    .modifier(StampIn(shown: shown, reduceMotion: reduceMotion))
+                    .modifier(StampIn(shown: shown, delay: Self.stampDelay, resetDelay: Self.resetDelay, reduceMotion: reduceMotion))
             }
         }
         .frame(width: Self.width - 40)
@@ -112,12 +124,12 @@ struct ParfaitCollage: View {
         }
         // Two café stickers stuck on the top corners, clear of every word.
         .overlay(alignment: .topLeading) {
-            corner(cafe.first ?? .croissant, width: 46, angle: -14, delay: 0.5)
-                .offset(x: -20, y: -18)
+            corner(cafe.first ?? .croissant, width: 50, angle: -14, delay: Self.stampDelay + 0.18)
+                .offset(x: -22, y: -20)
         }
         .overlay(alignment: .topTrailing) {
-            corner(cafe.count > 1 ? cafe[1] : .cafeCreme, width: 44, angle: 10, delay: 0.58)
-                .offset(x: 18, y: -16)
+            corner(cafe.count > 1 ? cafe[1] : .cafeCreme, width: 48, angle: 10, delay: Self.stampDelay + 0.26)
+                .offset(x: 20, y: -18)
         }
     }
 
@@ -127,7 +139,7 @@ struct ParfaitCollage: View {
         return ArtSticker(art: art)
             .frame(width: size.width, height: size.height)
             .rotationEffect(.degrees(angle))
-            .animation(reduceMotion ? Motion.snap : Motion.slap.delay(delay)) { content in
+            .animation(reduceMotion ? Motion.snap : shown ? Motion.slap.delay(delay) : Motion.snap.delay(Self.resetDelay)) { content in
                 content
                     .scaleEffect(shown ? 1 : 0.01)
                     .opacity(shown ? 1 : 0)
@@ -262,10 +274,12 @@ enum InkWear {
     }()
 }
 
-/// The stamp thumps down a beat after the receipt lands: from big and faint to its size, with a
-/// bouncy spring and a slight turn. Reduce Motion: it fades in where it lands.
+/// The stamp thumps down as the receipt arrives: from big and faint to its size, with a bouncy
+/// spring and a slight turn. Reduce Motion: it fades in where it lands.
 private struct StampIn: ViewModifier {
     let shown: Bool
+    let delay: Double
+    let resetDelay: Double
     let reduceMotion: Bool
 
     @ViewBuilder
@@ -276,7 +290,7 @@ private struct StampIn: ViewModifier {
                 .animation(Motion.snap) { $0.opacity(shown ? 1 : 0) }
         } else {
             content
-                .animation(shown ? Motion.slap.delay(0.32) : Motion.snap) { view in
+                .animation(shown ? Motion.slap.delay(delay) : Motion.snap.delay(resetDelay)) { view in
                     view
                         .scaleEffect(shown ? 1 : 1.6)
                         .rotationEffect(.degrees(shown ? -10 : -24))
@@ -286,30 +300,31 @@ private struct StampIn: ViewModifier {
     }
 }
 
-/// Slap a piece onto the page: it starts small and turned, then lands with a bouncy spring.
-/// Reduce Motion: a quick fade, nothing moves.
-private struct SlapIn: ViewModifier {
+/// The success page arriving: the receipt waits one screen below and rises into the middle as
+/// the exercise slides up and away, on the same spring (`PageAway`), turning from a slight tilt
+/// to its resting one as it settles. On Replay it rides back down. Reduce Motion: it fades in and
+/// out where it rests.
+private struct PageIn: ViewModifier {
     let shown: Bool
-    let fromScale: CGFloat
-    let fromAngle: Double
-    let toAngle: Double
-    let delay: Double
+    /// The screen's height.
+    let distance: CGFloat
     let reduceMotion: Bool
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if reduceMotion {
             content
-                .rotationEffect(.degrees(toAngle))
+                .rotationEffect(.degrees(-2))
                 .animation(Motion.snap) { $0.opacity(shown ? 1 : 0) }
         } else {
             content
-                .animation(shown ? Motion.slap.delay(delay) : Motion.snap) { view in
-                    view
-                        .scaleEffect(shown ? 1 : fromScale)
-                        .rotationEffect(.degrees(shown ? toAngle : fromAngle))
-                        .opacity(shown ? 1 : 0)
-                }
+                .rotationEffect(.degrees(shown ? -2 : 4))
+                .offset(y: shown ? 0 : distance)
+                // Only the page turning moves it: the screen being measured (or rotated) while it
+                // waits below mustn't slide it across the page.
+                .animation(Motion.pageTurn, value: shown)
+                // Below the screen while it waits; hidden until the screen has been measured.
+                .opacity(shown || distance > 0 ? 1 : 0)
         }
     }
 }

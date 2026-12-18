@@ -10,6 +10,10 @@ import SwiftUI
 /// finger, to its slot and back, it is the same view moving to a new position.
 struct StickerLayer: View {
     let model: LessonViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The screen's height. When the page turns to the success state, the sentence's words leave
+    /// with their tray by this much (`PageAway`).
+    var pageHeight: CGFloat = 0
 
     var body: some View {
         let elapsed = model.fallStart.map { model.clock.timeIntervalSince($0) }
@@ -24,6 +28,9 @@ struct StickerLayer: View {
             }
             ForEach(words) { state in
                 BoardSticker(model: model, state: state, fallTime: state.fall == nil ? nil : elapsed)
+                    // Only the sentence's words are left on the page when it turns; anything
+                    // still falling off the board keeps falling.
+                    .modifier(PageAway(isAway: model.showParfait && state.sticker.isTarget, distance: pageHeight, reduceMotion: reduceMotion))
                     .zIndex(state.z)
             }
         }

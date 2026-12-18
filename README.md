@@ -49,7 +49,7 @@ current one.
 | Wrong drop | Shakes (still peeled), the tray flashes red, then the sticker hops off the tray and tumbles back onto the pile, smoothing flat as it falls, error haptic. A decoy shows its "why" line under the tray; a right word too early says what comes first |
 | Drop elsewhere | Drops back onto the pile from where you let go, carrying a little of the finger's speed, and smooths flat as it falls. No penalty |
 | Tap | Same as dropping on the tray (also the VoiceOver path) |
-| Win | The pile breaks up and falls off the bottom of the screen, the sentence wiggles, a café receipt for the sentence lands, a round "Parfait !" ink stamp thumps onto it, and Replay and Continue appear at the bottom |
+| Win | The pile breaks up and falls off the bottom of the screen and the sentence wiggles. Then the page turns: the whole exercise (top bar, prompt, tray with its sentence, feedback) slides up off the screen while a café receipt for the sentence rises from below into the middle, as one strip. A round "Parfait !" ink stamp thumps onto it, and Replay and Continue appear at the bottom. Replay turns the page back, then the sentence breaks out of the tray |
 | Replay | The sentence is knocked out of the tray and tumbles down, and everything else rains down again on top |
 
 ## Structure
@@ -220,11 +220,13 @@ every style appears equally often. Every sticker is a single line.
   and cut out along the rim; they replaced the stock star, heart and cup icons and the blob.
   They always lie under the words in the pile, so they never cover one. One also pops in beside
   the feedback line, and two are stuck on the win receipt's corners.
-- **Win:** a café receipt for the sentence you just "ordered", taped to the board like the
-  prompt's slip: pinked paper edges, "Le Café des Mots" at the top, the French and its English
+- **Win:** a page of its own, like the lesson-complete screens on Mobbin (Duolingo, Mimo,
+  Brilliant, Speak). The page turns to it on `Motion.pageTurn`: the exercise slides up and away
+  and the receipt rises from one screen below, the backdrop staying put. A café receipt for the
+  sentence you just "ordered", taped to the page like the prompt's slip: pinked paper edges, "Le Café des Mots" at the top, the French and its English
   between dotted rules, then how many words it took and "Merci, à bientôt !". A round riso-pink
   rubber stamp, "Parfait !" with "très bien" running round it and the ink worn through in
-  places, thumps onto it a beat after it lands; two of the lesson's café stickers pop onto its
+  places, thumps onto it as it arrives; two of the lesson's café stickers pop onto its
   top corners, clear of the words.
 - **Stickers:** every word is a puffy sticker drawn in one `Canvas`, with pastel letters and a
   saturated outline of the same hue. Around them sit a little depth, a thin white rim that shades

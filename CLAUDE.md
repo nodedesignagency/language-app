@@ -52,6 +52,12 @@
   When stickers sat inside it, starting the clock on pickup cut every drag off.
 - **No instruction hint.** The owner asked to hide "Press, drag and drop". Feedback after an
   answer sits under the tray; Replay and Continue sit at the bottom once solved.
+- **Success is a page of its own (owner's request).** Never show the receipt under the tray.
+  Solved, the page turns: the whole exercise (top bar, prompt, tray and its placed words,
+  feedback) slides up off the screen while the receipt rises from one screen below into the
+  middle, one strip on `Motion.pageTurn` (`PageAway`, `PageIn`); the backdrop stays. The page
+  moves by a visual offset, so the model holds the tray and board frames meanwhile
+  (`holdsGeometry`). Replay turns the page back first, then the sentence breaks out of the tray.
 - **Smoothness:** stickers are drawn once into bitmaps (`Baked`). Never draw puffy stickers live
   in anything that moves every frame: that ran at 4–10 fps.
 - **Change only what's asked.** When the owner asks for an animation, animate the existing

@@ -26,6 +26,9 @@ enum Motion {
     static let react = Animation.spring(response: 0.36, dampingFraction: 0.52)
     /// "Parfait !" slapping onto the screen.
     static let slap = Animation.spring(response: 0.42, dampingFraction: 0.5)
+    /// The page turning to the success state and back: the exercise slides up off the screen and
+    /// the receipt rises into its place as one strip. Smooth, settling without a visible bounce.
+    static let pageTurn = Animation.spring(response: 0.62, dampingFraction: 0.88)
     /// Reduce Motion: a quick, critically damped snap. No overshoot, no travel.
     static let snap = Animation.spring(response: 0.2, dampingFraction: 1)
 }

@@ -146,7 +146,8 @@ struct FeedbackLine: View {
     }
 }
 
-/// Replay and Continue, at the bottom once the sentence is solved and the pile has fallen away.
+/// Replay and Continue, at the bottom of the success page. They pop on as the page settles, and
+/// leave at once when tapped.
 struct SolvedButtons: View {
     let isShown: Bool
     let onReplay: () -> Void
@@ -174,7 +175,7 @@ struct SolvedButtons: View {
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
             }
         }
-        .animation(reduceMotion ? Motion.snap : Motion.pill, value: isShown)
+        .animation(reduceMotion ? Motion.snap : isShown ? Motion.pill.delay(0.34) : Motion.pill, value: isShown)
     }
 }
 

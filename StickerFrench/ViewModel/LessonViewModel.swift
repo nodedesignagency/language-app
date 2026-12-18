@@ -173,7 +173,15 @@ final class LessonViewModel {
     /// Where each decoy and decoration was when the pile broke up.
     private(set) var fallOrigins: [String: Pose] = [:]
     private(set) var decoysHidden = false
+    /// The page has turned to the success state: the exercise (top bar, prompt, tray and its
+    /// sentence, feedback) slides up off the screen and the receipt rises from below to take the
+    /// whole page, as one move.
     private(set) var showParfait = false
+    /// True from the page turning until Replay has brought the exercise back. The exercise page
+    /// moves by a visual offset, not a new layout, so its tray and board don't report new frames
+    /// meanwhile (they'd move the slots and the pile's floor with it).
+    @ObservationIgnored private var holdsGeometry = false
+    @ObservationIgnored private var heldFrames: (board: CGRect?, tray: CGRect?) = (nil, nil)
     private(set) var celebrateCount = 0
 
     // MARK: - Haptic triggers
@@ -525,10 +533,30 @@ final class LessonViewModel {
 
     // MARK: - Lesson flow
 
-    /// The finished sentence breaks out of the tray and tumbles back onto the board, and the
-    /// decoys and decorations rain down again on top.
+    /// The page turns back to the exercise, the finished sentence in its tray; then the sentence
+    /// breaks out of the tray and tumbles back onto the board, and the decoys and decorations
+    /// rain down again on top.
     func replay() {
         celebrationTask?.cancel()
+        guard showParfait else {
+            restart()
+            return
+        }
+        // The page's own spring brings it back (`LessonView`); Replay and Continue leave with it.
+        showParfait = false
+        celebrationTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(self?.reduceMotion == true ? 120 : Self.pageReturnMilliseconds))
+            guard let self, !Task.isCancelled else { return }
+            self.restart()
+        }
+    }
+
+    /// How long the exercise page takes to be (almost) back in place after Replay, before the
+    /// sentence breaks out of the tray. `Motion.pageTurn` is within a few points by then.
+    private static let pageReturnMilliseconds = 460
+
+    private func restart() {
+        releaseGeometry()
         rejectTasks.values.forEach { $0.cancel() }
         rejectTasks = [:]
         tiltRelaxTask?.cancel()
@@ -575,15 +603,33 @@ final class LessonViewModel {
     // MARK: - Geometry input
 
     func updateBoard(_ frame: CGRect) {
+        if holdsGeometry && boardFrame.width > 0 {
+            heldFrames.board = frame
+            return
+        }
         guard !frame.isClose(to: boardFrame) else { return }
         boardFrame = frame
         relayout()
     }
 
     func updateTray(_ frame: CGRect) {
+        if holdsGeometry && trayFrame.width > 0 {
+            heldFrames.tray = frame
+            return
+        }
         guard !frame.isClose(to: trayFrame) else { return }
         trayFrame = frame
         relayout()
+    }
+
+    /// The exercise is back in place: take the latest frames it reported while away (normally
+    /// the same as before it left).
+    private func releaseGeometry() {
+        holdsGeometry = false
+        let held = heldFrames
+        heldFrames = (nil, nil)
+        if let board = held.board { updateBoard(board) }
+        if let tray = held.tray { updateTray(tray) }
     }
 
     func updateSize(_ id: WordSticker.ID, _ size: CGSize) {
@@ -742,8 +788,8 @@ final class LessonViewModel {
         }
     }
 
-    /// The pile breaks up and falls off the screen, the sentence wiggles, then "Parfait !"
-    /// slaps on.
+    /// The pile breaks up and falls off the screen and the sentence wiggles; then the page turns
+    /// to the receipt and the "Parfait !" stamp thumps onto it.
     private func runCelebration() async {
         let quick = reduceMotion
 
@@ -759,12 +805,15 @@ final class LessonViewModel {
         guard !Task.isCancelled else { return }
         if !quick { celebrateCount += 1 }
 
-        try? await Task.sleep(for: .milliseconds(quick ? 60 : 260))
+        // A beat to see the finished sentence wiggle while the pile clears, then the page turns.
+        try? await Task.sleep(for: .milliseconds(quick ? 60 : 520))
         guard !Task.isCancelled else { return }
+        holdsGeometry = true
         showParfait = true
         setFeedback(.solved)
 
-        try? await Task.sleep(for: .milliseconds(quick ? 10 : 120))
+        // The stamp lands once the receipt has arrived (`ParfaitCollage.stampDelay`).
+        try? await Task.sleep(for: .milliseconds(quick ? 10 : 600))
         guard !Task.isCancelled else { return }
         slapEvents += 1
         announce("Parfait ! \(lesson.solution)")
@@ -1133,6 +1182,7 @@ extension LessonViewModel {
         model.placedIDs = Set(model.stickers.filter(\.isTarget).map(\.id))
         model.phase = .solved
         model.decoysHidden = true
+        model.holdsGeometry = true
         model.showParfait = true
         model.feedback = .solved
         model.trayMood = .solved
